@@ -93,6 +93,19 @@ Observed:
 So what?
 Sev:
 
+### B4b — Don't stop at "several formats exist". How many rows can an exact match not find?
+```bash
+uv run python -m tools.query sql "SELECT count(*) AS total, count(*) FILTER (WHERE phone LIKE '+1%') AS e164, count(*) FILTER (WHERE phone NOT LIKE '+1%') AS not_e164, round(100.0 * count(*) FILTER (WHERE phone NOT LIKE '+1%') / count(*), 1) AS pct_not_e164 FROM customers"
+```
+B4 tells you formats are inconsistent, which sounds like hygiene. B4b tells you what
+share of callers an exact-match lookup against the inbound ANI would fail to find,
+which is an operational number and usually a much larger one. Never rate a format
+finding until you have this second number — the severity depends entirely on it.
+
+Observed:
+So what?
+Sev:
+
 ### B5 — How complete are the contact channels?
 ```bash
 uv run python -m tools.query sql "SELECT count(*) AS total, count(email) AS has_email, count(phone) AS has_phone FROM customers"
@@ -267,3 +280,27 @@ Before you call it done:
 - Which single fix unblocks the most agent capability per unit of effort?
 - What would you tell the customer to fix **first**, and what would you tell them to stop worrying about?
 - What did you find that this worksheet did not ask about?
+
+---
+
+## Re-running this worksheet as an acceptance test
+
+Every probe above is also the acceptance test for the fix it motivated. Keep the
+remediated data in a **separate store** from the original and run the whole sheet
+against both — you then have a before/after column per finding instead of an
+assertion that things improved.
+
+Two rules make the re-run honest:
+
+1. **Write down the expected direction before you measure**, including
+   "unchanged". Three of the twelve checks in this engagement were expected not to
+   move (F-01, F-02, F-15) because those findings are not data-fixable at all. A
+   before/after table containing only improvements is usually a table with
+   findings left out of it, not an estate with no residual risk.
+2. **Re-run after the pipeline, not just after the unit tests.** The redactor in
+   this engagement passed 21 unit tests and still corrupted notes on its *second*
+   invocation, because its own placeholder matched its own pattern. A whole class
+   of remediation bug is invisible on run one.
+
+See `docs/remediation-manifest.md` for the worked output, and `tools/verify.py`
+for a runnable shape.

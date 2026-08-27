@@ -25,9 +25,35 @@ import boto3.dynamodb.conditions
 from load import aws
 from load.dataapi import DataAPI
 
-TABLE_ENV = {
-    "orders": "NORTHWIND_ORDERS_TABLE",
-    "tickets": "NORTHWIND_TICKETS_TABLE",
+# Key attribute and customer GSI vary per table, so they live here rather than in
+# a ternary at each call site — `orders-v2` would otherwise silently resolve to
+# the tickets key and return "not found" for every lookup.
+TABLES = {
+    "orders": {
+        "env": "NORTHWIND_ORDERS_TABLE",
+        "key": "order_id",
+        "customer_index": "customer-orders-index",
+    },
+    "orders-v2": {
+        "env": "NORTHWIND_ORDERS_TABLE_V2",
+        "key": "order_id",
+        "customer_index": "customer-orders-index",
+    },
+    "tickets": {
+        "env": "NORTHWIND_TICKETS_TABLE",
+        "key": "ticket_id",
+        "customer_index": "customer-tickets-index",
+    },
+    "tickets-v2": {
+        "env": "NORTHWIND_TICKETS_TABLE_V2",
+        "key": "ticket_id",
+        "customer_index": "customer-tickets-index",
+    },
+    "actions": {
+        "env": "NORTHWIND_AGENT_ACTIONS_TABLE",
+        "key": "idempotency_key",
+        "customer_index": None,
+    },
 }
 
 
@@ -42,9 +68,9 @@ def _json(obj) -> str:
 
 def _table(name: str):
     try:
-        return aws.resource("dynamodb").Table(os.environ[TABLE_ENV[name]])
-    except KeyError:
-        sys.exit(f"unknown table {name!r}; expected one of {list(TABLE_ENV)}")
+        return aws.resource("dynamodb").Table(os.environ[TABLES[name]["env"]])
+    except KeyError as exc:
+        sys.exit(f"cannot resolve table {name!r}: missing {exc}. Run `make env`.")
 
 
 def cmd_sql(args) -> None:
@@ -93,14 +119,15 @@ def cmd_dump(args) -> None:
 
 
 def cmd_get(args) -> None:
-    key_attr = "order_id" if args.name == "orders" else "ticket_id"
-    resp = _table(args.name).get_item(Key={key_attr: args.key})
+    resp = _table(args.name).get_item(Key={TABLES[args.name]["key"]: args.key})
     print(_json(resp.get("Item")) if "Item" in resp else "not found")
 
 
 def cmd_query_customer(args) -> None:
     """Use the GSI to fetch a customer's records from a DynamoDB table."""
-    index = "customer-orders-index" if args.name == "orders" else "customer-tickets-index"
+    index = TABLES[args.name]["customer_index"]
+    if index is None:
+        sys.exit(f"{args.name} has no customer GSI")
     resp = _table(args.name).query(
         IndexName=index,
         KeyConditionExpression=boto3.dynamodb.conditions.Key("customer_id").eq(args.customer_id),
@@ -140,21 +167,21 @@ def main() -> None:
     s.set_defaults(func=cmd_tables)
 
     s = sub.add_parser("scan", help="scan a DynamoDB table")
-    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("name", choices=list(TABLES))
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(func=cmd_scan)
 
     s = sub.add_parser("dump", help="dump an entire DynamoDB table as compact JSON for jq")
-    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("name", choices=list(TABLES))
     s.set_defaults(func=cmd_dump)
 
     s = sub.add_parser("get", help="get one DynamoDB item by primary key")
-    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("name", choices=list(TABLES))
     s.add_argument("key")
     s.set_defaults(func=cmd_get)
 
     s = sub.add_parser("query-customer", help="query a table's customer GSI")
-    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("name", choices=list(TABLES))
     s.add_argument("customer_id")
     s.set_defaults(func=cmd_query_customer)
 

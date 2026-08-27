@@ -113,6 +113,123 @@ Resources:
             ProjectionType: ALL
 
   # ---------------------------------------------------------------------------
+  # Remediated copies (Phase 3).
+  #
+  # The assessment's findings are fixed HERE, not in the tables above. Both
+  # versions stay live so the Phase 5 eval can run one prompt set against
+  # pre- and post-remediation data and attribute any difference to the data
+  # rather than to the model or the prompt. Remediating in place would destroy
+  # the baseline, which is the only thing that makes the assessment falsifiable.
+  #
+  # Aurora and S3 need no new resources: customers_v2 is another table in the
+  # same cluster, and the clean corpus is a policies-v2/ prefix in the same
+  # bucket. Only DynamoDB requires new tables.
+  # ---------------------------------------------------------------------------
+  OrdersTableV2:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-orders-v2"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: order_id
+          AttributeType: S
+        - AttributeName: customer_id
+          AttributeType: S
+        - AttributeName: order_date
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: tracking_number
+          AttributeType: S
+      KeySchema:
+        - AttributeName: order_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: customer-orders-index
+          KeySchema:
+            - AttributeName: customer_id
+              KeyType: HASH
+            - AttributeName: order_date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        # F-16, remediation item 26. Only valid because this table carries the
+        # canonical status enum: indexing `status` while 24 spellings mean 8
+        # states produces an index that returns partial results and looks
+        # authoritative doing it. Item 15 before item 26 -- the ordering
+        # constraint the assessment flagged as non-obvious.
+        - IndexName: status-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: order_date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        # Sparse by construction: only orders that have a tracking number are
+        # indexed, so this costs nothing for the 106 that do not. Resolves an
+        # inbound carrier exception webhook to a customer.
+        - IndexName: tracking-index
+          KeySchema:
+            - AttributeName: tracking_number
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  TicketsTableV2:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-tickets-v2"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: ticket_id
+          AttributeType: S
+        - AttributeName: customer_id
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ticket_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: customer-tickets-index
+          KeySchema:
+            - AttributeName: customer_id
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # Idempotency ledger (F-18).
+  #
+  # Not a copy of anything -- new infrastructure the assessment says must exist
+  # before any write tool ships. A conditional PutItem on idempotency_key is
+  # what makes a write safe to repeat; the stored response is replayed on a
+  # duplicate so the model sees success rather than an error it would retry.
+  # ---------------------------------------------------------------------------
+  AgentActionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-agent-actions"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: idempotency_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: idempotency_key
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  # ---------------------------------------------------------------------------
   # Customers — Aurora Serverless v2 Postgres, reached via the RDS Data API
   # ---------------------------------------------------------------------------
   DBSubnetGroup:
@@ -176,6 +293,12 @@ Outputs:
     Value: !Ref OrdersTable
   TicketsTable:
     Value: !Ref TicketsTable
+  OrdersTableV2:
+    Value: !Ref OrdersTableV2
+  TicketsTableV2:
+    Value: !Ref TicketsTableV2
+  AgentActionsTable:
+    Value: !Ref AgentActionsTable
   AuroraClusterArn:
     Value: !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster:${AuroraCluster}"
   AuroraSecretArn:

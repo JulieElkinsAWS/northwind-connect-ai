@@ -1,0 +1,242 @@
+{
+  "reviewed_on": "2026-08-27",
+  "identity": {
+    "source_rows": 414,
+    "loaded_rows": 414,
+    "distinct_identities": 400,
+    "per_key_collision_groups": {
+      "phone10": 14,
+      "email": 0,
+      "given_name_postal": 13,
+      "surname_address": 14
+    },
+    "candidate_pairs": 14,
+    "candidates_by_agreeing_keys": {
+      "2": [
+        "CUST-1304+CUST-1305"
+      ],
+      "3": [
+        "CUST-1009+CUST-1010",
+        "CUST-1055+CUST-1056",
+        "CUST-1060+CUST-1061",
+        "CUST-1089+CUST-1090",
+        "CUST-1092+CUST-1093",
+        "CUST-1122+CUST-1123",
+        "CUST-1162+CUST-1163",
+        "CUST-1243+CUST-1244",
+        "CUST-1259+CUST-1260",
+        "CUST-1263+CUST-1264",
+        "CUST-1314+CUST-1315",
+        "CUST-1319+CUST-1320",
+        "CUST-1345+CUST-1346"
+      ]
+    },
+    "confirmed_merges": 14,
+    "merged_rows": 28,
+    "tier_conflicts": [
+      "CUST-1055",
+      "CUST-1060",
+      "CUST-1122",
+      "CUST-1162",
+      "CUST-1263"
+    ],
+    "phones_unnormalizable": [],
+    "emails_still_null": 13
+  },
+  "orders": {
+    "source_items": 1200,
+    "raw_status_values": 24,
+    "canonical_status_values": 6,
+    "canonical_distribution": {
+      "CANCELLED": 85,
+      "DELIVERED": 521,
+      "PENDING": 74,
+      "PROCESSING": 128,
+      "RETURNED": 71,
+      "SHIPPED": 321
+    },
+    "provenance_distribution": {
+      "archaeology": 265,
+      "self_describing": 935
+    },
+    "unmapped_order_ids": [],
+    "tracking_absent": 106,
+    "orphaned_orders": [
+      {
+        "order_id": "NW-800824",
+        "customer_id": "CUST-90233"
+      },
+      {
+        "order_id": "NW-800091",
+        "customer_id": "CUST-90593"
+      },
+      {
+        "order_id": "NW-800819",
+        "customer_id": "CUST-94821"
+      },
+      {
+        "order_id": "NW-800672",
+        "customer_id": "CUST-93343"
+      },
+      {
+        "order_id": "NW-800913",
+        "customer_id": "CUST-94831"
+      },
+      {
+        "order_id": "NW-800941",
+        "customer_id": "CUST-93035"
+      },
+      {
+        "order_id": "NW-800836",
+        "customer_id": "CUST-94333"
+      },
+      {
+        "order_id": "NW-800190",
+        "customer_id": "CUST-90272"
+      },
+      {
+        "order_id": "NW-800637",
+        "customer_id": "CUST-90128"
+      },
+      {
+        "order_id": "NW-800141",
+        "customer_id": "CUST-95766"
+      },
+      {
+        "order_id": "NW-800053",
+        "customer_id": "CUST-97730"
+      },
+      {
+        "order_id": "NW-801125",
+        "customer_id": "CUST-93024"
+      },
+      {
+        "order_id": "NW-800640",
+        "customer_id": "CUST-94791"
+      },
+      {
+        "order_id": "NW-801148",
+        "customer_id": "CUST-91047"
+      },
+      {
+        "order_id": "NW-800790",
+        "customer_id": "CUST-94864"
+      },
+      {
+        "order_id": "NW-800149",
+        "customer_id": "CUST-96309"
+      },
+      {
+        "order_id": "NW-801192",
+        "customer_id": "CUST-91958"
+      },
+      {
+        "order_id": "NW-800164",
+        "customer_id": "CUST-90353"
+      },
+      {
+        "order_id": "NW-800268",
+        "customer_id": "CUST-90083"
+      },
+      {
+        "order_id": "NW-801092",
+        "customer_id": "CUST-98990"
+      },
+      {
+        "order_id": "NW-800134",
+        "customer_id": "CUST-94399"
+      },
+      {
+        "order_id": "NW-800807",
+        "customer_id": "CUST-94236"
+      },
+      {
+        "order_id": "NW-800454",
+        "customer_id": "CUST-96407"
+      },
+      {
+        "order_id": "NW-800013",
+        "customer_id": "CUST-90978"
+      },
+      {
+        "order_id": "NW-800314",
+        "customer_id": "CUST-97102"
+      },
+      {
+        "order_id": "NW-800877",
+        "customer_id": "CUST-93501"
+      },
+      {
+        "order_id": "NW-800275",
+        "customer_id": "CUST-94217"
+      },
+      {
+        "order_id": "NW-800816",
+        "customer_id": "CUST-95010"
+      }
+    ]
+  },
+  "tickets": {
+    "source_items": 300,
+    "tickets_redacted": 12,
+    "redacted_ticket_ids": [
+      "TKT-50014",
+      "TKT-50060",
+      "TKT-50071",
+      "TKT-50080",
+      "TKT-50132",
+      "TKT-50140",
+      "TKT-50164",
+      "TKT-50171",
+      "TKT-50199",
+      "TKT-50206",
+      "TKT-50218",
+      "TKT-50299"
+    ],
+    "placeholders_by_type": {
+      "CARD": 5,
+      "PASSWORD": 3,
+      "SSN": 4
+    },
+    "outcome_fields_populated": 0,
+    "outcome_fields_blocked_on": "remediation item 20 (customer taxonomy decision)"
+  },
+  "policies": {
+    "source_docs": 60,
+    "retired_superseded": [
+      "electronics-returns.md",
+      "price-match-policy.md",
+      "restocking-fee.md",
+      "return-shipping.md",
+      "returns-policy-final.md",
+      "shipping-expedited.md",
+      "warranty-proof-of-purchase.md",
+      "warranty-terms.md"
+    ],
+    "consolidated_duplicates": {
+      "fit-guide-apparel-21.md": "fit-guide-apparel-15.md",
+      "fit-guide-apparel-3.md": "fit-guide-apparel-15.md",
+      "fit-guide-apparel-9.md": "fit-guide-apparel-15.md",
+      "fit-guide-electronics-17.md": "fit-guide-electronics-11.md",
+      "fit-guide-electronics-23.md": "fit-guide-electronics-11.md",
+      "fit-guide-electronics-5.md": "fit-guide-electronics-11.md",
+      "fit-guide-footwear-16.md": "fit-guide-footwear-10.md",
+      "fit-guide-footwear-22.md": "fit-guide-footwear-10.md",
+      "fit-guide-footwear-4.md": "fit-guide-footwear-10.md",
+      "fit-guide-packs-13.md": "fit-guide-packs-1.md",
+      "fit-guide-packs-19.md": "fit-guide-packs-1.md",
+      "fit-guide-packs-7.md": "fit-guide-packs-1.md",
+      "fit-guide-sleep-2.md": "fit-guide-sleep-14.md",
+      "fit-guide-sleep-20.md": "fit-guide-sleep-14.md",
+      "fit-guide-sleep-8.md": "fit-guide-sleep-14.md",
+      "fit-guide-tents-12.md": "fit-guide-tents-0.md",
+      "fit-guide-tents-18.md": "fit-guide-tents-0.md",
+      "fit-guide-tents-24.md": "fit-guide-tents-0.md",
+      "fit-guide-tents-6.md": "fit-guide-tents-0.md"
+    },
+    "identical_groups": 6,
+    "warranty_shards": 6,
+    "written": 38,
+    "sidecars": 38
+  }
+}

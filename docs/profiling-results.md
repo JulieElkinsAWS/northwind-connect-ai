@@ -104,6 +104,16 @@ Four formats in one column.
 
 So what?
 
+### B4b — How many rows an exact match cannot find
+```
+total 414   e164 107   not_e164 307   pct_not_e164 74.2
+```
+Three quarters of customers are not stored in E.164. An inbound Connect ANI arrives
+in E.164, so an exact-match lookup finds 107 of 414 callers. This is the number that
+sets F-10's severity — B4's "four formats exist" reads as hygiene and hides it.
+
+So what?
+
 ### B5 — Contact channel completeness
 ```
 total 414   has_email 401   has_phone 414     (13 rows with null email, 3.1%)
@@ -199,7 +209,7 @@ So what?
 
 ### D5 — Layout-dependent content
 ```
-warranty-coverage-matrix.md — a 6-column markdown table mapping
+warranty-coverage-matrix.md — a 4-column, 6-row markdown table mapping
 product_line -> covered defects | exclusions | claim path
 ```
 So what?

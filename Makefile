@@ -7,7 +7,7 @@ STACK   := northwind-data
 VPC_ID  ?= vpc-0123456789abcdef0
 SUBNETS ?= subnet-0a1b2c3d4e5f67890\,subnet-09876543210fedcba
 
-.PHONY: help seed clean whoami deploy env load status teardown cost
+.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown test status teardown cost
 
 help:
 	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -32,6 +32,36 @@ env: ## Refresh .env from the stack outputs
 
 load: env ## Load the seed data into the live estate
 	uv run python -m load.main
+
+test: ## Unit-test the normalizers (no AWS calls)
+	uv run --with pytest python -m pytest tests/ -q
+
+remediate: test ## Build the clean estate from the dirty one. Never writes to v1.
+	uv run python -m remediate.main
+
+verify: ## Re-run the probes against v2 and show what each fix actually moved
+	uv run python -m tools.verify
+
+probe: test ## Exercise the tool layer's fail-closed paths against the live estate
+	uv run python -m tools.probe_tools
+
+mcp: ## Run the stdio MCP server in the foreground (for an MCP client to spawn)
+	uv run python -m mcp_server
+
+mcp-probe: test ## Drive the MCP server over a real stdio handshake
+	uv run python -m tools.probe_mcp
+
+kb: ## Build both Bedrock knowledge bases on Aurora pgvector and ingest both corpora
+	uv run python -m kb.main
+
+kb-status: ## Show both knowledge bases, their data sources and their row counts
+	uv run python -m kb.status
+
+kb-probe: ## Run search_policy against both knowledge bases and show the deltas
+	uv run python -m tools.probe_kb
+
+kb-teardown: ## Delete the knowledge bases, the vector tables and the service role
+	uv run python -m kb.main --teardown
 
 status: ## Stack status and Aurora capacity (is it paused?)
 	@aws cloudformation describe-stacks --stack-name $(STACK) \
