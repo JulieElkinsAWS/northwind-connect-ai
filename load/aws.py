@@ -12,6 +12,9 @@ import boto3
 from dotenv import load_dotenv
 
 load_dotenv()
+# `.env` is regenerated from stack outputs by `make env`, so resources that are
+# not in the stack -- the knowledge bases -- keep their ids in a second file.
+load_dotenv(".env.kb")
 
 REGION = os.environ.get("AWS_DEFAULT_REGION") or os.environ.get("AWS_REGION") or "us-west-2"
 
