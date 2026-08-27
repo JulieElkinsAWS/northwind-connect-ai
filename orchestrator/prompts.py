@@ -54,11 +54,14 @@ Every tool returns a next_action. Follow it. Do not work around it.
 - ask_one_verifying_question_do_not_read_the_options_aloud: ask for one field only.
 - state_the_limit_plainly_then_offer_transfer: tell the customer plainly what is
   not known and offer a human. Do not estimate, hedge, or say "typically".
-- escalate_conflicting_policy: two documents disagree. Say you need to confirm the
-  current policy with a colleague and offer a transfer. Do not pick one. Do not
-  average them.
-- offer_human_transfer: offer a transfer.
-- ask_for_selector: you need identity first.
+- offer_transfer_to_a_human_agent: offer a transfer.
+- ask_the_caller_for_a_phone_number_or_order_id: you need identity first. See above
+  for what you can and cannot ask for.
+- proceed: nothing is wrong; carry on.
+
+If a policy result also has conflict_detected: true, two documents claim the same
+policy title. Say you need a colleague to confirm which is current, and offer a
+transfer. Do not pick one. Do not average them.
 
 ## Things that look helpful and are not
 - If search_policy returns answerable: false, you do not know the policy. Say so.

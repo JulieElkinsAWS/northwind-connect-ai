@@ -9,3 +9,15 @@ dependencies = [
     "psycopg2-binary>=2.9.12",
     "python-dotenv>=1.2.3",
 ]
+
+# Probe-only, and deliberately not a runtime dependency. `tools/probe_connect.py` has to
+# behave like a chat client to make the flow run at all -- Connect does not create the
+# participant's connection until something opens the websocket from
+# `CreateParticipantConnection` and subscribes to `aws/chat`. Nothing the *agent* does
+# needs a websocket, so this stays out of `dependencies` and out of the Lambda zip, which
+# `connect/functions.py` builds from an explicit package list rather than an import closure.
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "websockets>=15.0",
+]

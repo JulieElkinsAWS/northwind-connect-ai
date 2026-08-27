@@ -83,6 +83,25 @@ BANNED_PHRASES: dict[str, tuple[str, ...]] = {
 }
 
 
+def check_description(name: str, description: str) -> None:
+    """Raise if a description names a field the model has no parameter for.
+
+    A function rather than an inline loop so a test can call the guard itself. A test
+    that rebuilds the check asserts that two copies of a rule agree, which is the
+    failure mode this whole module exists to avoid.
+    """
+    lowered = description.lower()
+    for field in SESSION_BOUND.get(name, ()):
+        for phrase in BANNED_PHRASES.get(field, (field,)):
+            if phrase in lowered:
+                raise RuntimeError(
+                    f"{name} binds {field} server-side but its description still "
+                    f"mentions {phrase!r}. The model cannot send that field and "
+                    "will ask the caller for it anyway. Describe what the tool "
+                    "does, not what the caller must provide."
+                )
+
+
 def _classify() -> None:
     """Fail at import if a tool was added without deciding what binds.
 
@@ -105,16 +124,7 @@ def _classify() -> None:
         # The prose has to be derived too, or at least policed. Policed rather than
         # rewritten: a generated description reads like one, and this layer should not
         # be in the business of authoring model-facing text.
-        lowered = tool["description"].lower()
-        for field in SESSION_BOUND.get(name, ()):
-            for phrase in BANNED_PHRASES.get(field, (field,)):
-                if phrase in lowered:
-                    raise RuntimeError(
-                        f"{name} binds {field} server-side but its description still "
-                        f"mentions {phrase!r}. The model cannot send that field and "
-                        "will ask the caller for it anyway. Describe what the tool "
-                        "does, not what the caller must provide."
-                    )
+        check_description(name, tool["description"])
 
 
 _classify()

@@ -7,7 +7,7 @@ STACK   := northwind-data
 VPC_ID  ?= vpc-0123456789abcdef0
 SUBNETS ?= subnet-0a1b2c3d4e5f67890\,subnet-09876543210fedcba
 
-.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown test status teardown cost
+.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown connect connect-status connect-probe connect-teardown test status teardown cost
 
 help:
 	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -62,6 +62,18 @@ kb-probe: ## Run search_policy against both knowledge bases and show the deltas
 
 kb-teardown: ## Delete the knowledge bases, the vector tables and the service role
 	uv run python -m kb.main --teardown
+
+connect: ## Build the contact centre: instance, Lex bot, flow, three Lambdas
+	uv run python -m connect.main
+
+connect-status: ## What is deployed, read from AWS: timeouts, logging, who can start a chat
+	uv run python -m connect.status
+
+connect-probe: test ## Drive a real chat end to end and time it against the 8-second budget
+	uv run python -m tools.probe_connect
+
+connect-teardown: ## Delete the flow, bot, Lambdas and roles. The instance stays.
+	uv run python -m connect.main --teardown
 
 status: ## Stack status and Aurora capacity (is it paused?)
 	@aws cloudformation describe-stacks --stack-name $(STACK) \

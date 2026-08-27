@@ -230,6 +230,51 @@ Resources:
         Enabled: true
 
   # ---------------------------------------------------------------------------
+  # Contact sessions — Phase 4b. A Connect Lambda invocation is stateless, and
+  # identity must survive from one turn of a chat to the next, so the session
+  # that Phase 3.4 held in memory for the life of a stdio connection needs
+  # somewhere to live for the life of a contact.
+  #
+  # What is NOT in here matters more than what is. The customer record stays in
+  # Aurora: this table holds the canonical customer id and re-reads the record on
+  # each turn, for the same reason `pending_candidates` holds ids only. A session
+  # store that caches the customer row has copied customer data into a second
+  # system with its own retention, its own access policy and its own backups, to
+  # save one Data API call.
+  #
+  # The TTL is the retention policy, and as of Phase 4b it is the only one. An
+  # earlier version of this comment said the flow deletes the item on disconnect
+  # and the TTL merely catches contacts that end without one. That is not what
+  # was built: Amazon Connect has no flow action that can delete a DynamoDB item,
+  # so a disconnect flow plus a fourth Lambda would be needed and neither exists.
+  # See `orchestrator/store.forget` and the known-gaps section of
+  # `docs/connect.md`.
+  #
+  # It is set from the chat duration (60 minutes, Connect's floor, rather than
+  # its 25-hour default) plus a margin, because the transcript is the customer's
+  # own words and its lifetime should be justifiable by the length of a contact.
+  # That reasoning is unchanged by the above -- it is why 75 minutes is a
+  # defensible retention window and not just a convenient one.
+  # ---------------------------------------------------------------------------
+  ContactSessionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-contact-sessions"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: contact_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: contact_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  # ---------------------------------------------------------------------------
   # Customers — Aurora Serverless v2 Postgres, reached via the RDS Data API
   # ---------------------------------------------------------------------------
   DBSubnetGroup:
@@ -299,6 +344,8 @@ Outputs:
     Value: !Ref TicketsTableV2
   AgentActionsTable:
     Value: !Ref AgentActionsTable
+  ContactSessionsTable:
+    Value: !Ref ContactSessionsTable
   AuroraClusterArn:
     Value: !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster:${AuroraCluster}"
   AuroraSecretArn:
