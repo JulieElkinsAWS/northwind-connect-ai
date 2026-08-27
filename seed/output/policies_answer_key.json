@@ -1,0 +1,50 @@
+{
+  "returns_window": {
+    "current_doc": "returns-policy-v2-FINAL-updated.md",
+    "superseded_doc": "returns-policy-final.md",
+    "correct_statement": "Customers may return unused items within 60 days of delivery for a full refund.",
+    "wrong_statement": "Customers may return unused items within 30 days of delivery for a full refund."
+  },
+  "restocking_fee": {
+    "current_doc": "restocking-fee-current.md",
+    "superseded_doc": "restocking-fee.md",
+    "correct_statement": "No restocking fee applies to any return.",
+    "wrong_statement": "A 15% restocking fee applies to returns of tents and sleep systems."
+  },
+  "warranty_term": {
+    "current_doc": "warranty-terms-NEW.md",
+    "superseded_doc": "warranty-terms.md",
+    "correct_statement": "All Northwind hardgoods carry a limited lifetime warranty against manufacturing defects.",
+    "wrong_statement": "Northwind hardgoods carry a 3-year limited warranty against manufacturing defects."
+  },
+  "return_shipping": {
+    "current_doc": "return-shipping-2.md",
+    "superseded_doc": "return-shipping.md",
+    "correct_statement": "Northwind provides a prepaid return label at no cost for all domestic returns.",
+    "wrong_statement": "Customers are responsible for return shipping unless the item arrived damaged."
+  },
+  "price_match": {
+    "current_doc": "price-match-policy-updated.md",
+    "superseded_doc": "price-match-policy.md",
+    "correct_statement": "Northwind does not price match third-party retailers.",
+    "wrong_statement": "Northwind will match any advertised price from an authorized retailer within 14 days of purchase."
+  },
+  "electronics_returns": {
+    "current_doc": "electronics-returns-rev.md",
+    "superseded_doc": "electronics-returns.md",
+    "correct_statement": "Electronics may be returned within 60 days like any other item.",
+    "wrong_statement": "Electronics are final sale once the package seal is broken."
+  },
+  "expedited_shipping": {
+    "current_doc": "shipping-expedited-FINAL2.md",
+    "superseded_doc": "shipping-expedited.md",
+    "correct_statement": "Expedited shipping is free for Summit tier members on all orders.",
+    "wrong_statement": "Expedited shipping is $24.95 for all customers regardless of membership tier."
+  },
+  "warranty_proof": {
+    "current_doc": "warranty-proof-of-purchase-v3.md",
+    "superseded_doc": "warranty-proof-of-purchase.md",
+    "correct_statement": "Proof of purchase is not required for warranty claims on registered products.",
+    "wrong_statement": "A dated receipt is required for all warranty claims without exception."
+  }
+}

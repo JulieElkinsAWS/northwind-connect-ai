@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+
+# Bulk records are deterministic — regenerate with `make seed`.
+seed/output/customers.json
+seed/output/orders.json
+seed/output/tickets.json
+
+# The artifacts that show the thinking DO get committed:
+!seed/output/defect_ledger.json
+!seed/output/policies_answer_key.json
+!seed/output/policies/
