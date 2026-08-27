@@ -3,19 +3,56 @@
 export AWS_REGION ?= us-west-2
 export AWS_DEFAULT_REGION = $(AWS_REGION)
 
-PROJECT := northwind
+STACK   := northwind-data
+VPC_ID  ?= vpc-0123456789abcdef0
+SUBNETS ?= subnet-0a1b2c3d4e5f67890\,subnet-09876543210fedcba
 
-.PHONY: help seed clean whoami
+.PHONY: help seed clean whoami deploy env load status teardown cost
 
 help:
-	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
 
-whoami: ## Show the AWS account and region this project will deploy into
+whoami: ## Show the AWS account and region this project deploys into
 	@aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output table
 	@echo "Region: $(AWS_REGION)"
 
-seed: ## Regenerate the synthetic "before" data landscape
+seed: ## Regenerate the synthetic "before" data landscape (local only)
 	uv run python -m seed.generate
 
-clean: ## Remove generated seed output
+deploy: ## Create/update the data estate stack (DynamoDB, Aurora, S3)
+	aws cloudformation deploy \
+	  --stack-name $(STACK) \
+	  --template-file infra/data-estate.yaml \
+	  --parameter-overrides VpcId=$(VPC_ID) SubnetIds=$(SUBNETS) \
+	  --capabilities CAPABILITY_IAM \
+	  --tags project=northwind-connect-ai purpose=lab
+
+env: ## Refresh .env from the stack outputs
+	uv run python -m load.stack
+
+load: env ## Load the seed data into the live estate
+	uv run python -m load.main
+
+status: ## Stack status and Aurora capacity (is it paused?)
+	@aws cloudformation describe-stacks --stack-name $(STACK) \
+	  --query 'Stacks[0].StackStatus' --output text
+	@aws rds describe-db-clusters --db-cluster-identifier northwind-customers \
+	  --query 'DBClusters[0].{Status:Status,Min:ServerlessV2ScalingConfiguration.MinCapacity,Max:ServerlessV2ScalingConfiguration.MaxCapacity,Capacity:Capacity}' \
+	  --output table 2>/dev/null || true
+
+cost: ## Month-to-date spend for this account
+	@aws ce get-cost-and-usage --time-period Start=$$(date -v1d +%Y-%m-%d),End=$$(date -v+1d +%Y-%m-%d) \
+	  --granularity MONTHLY --metrics UnblendedCost \
+	  --group-by Type=DIMENSION,Key=SERVICE \
+	  --query 'ResultsByTime[0].Groups[?Total.UnblendedCost.Amount!=`0`].{Service:Keys[0],USD:Total.UnblendedCost.Amount}' \
+	  --output table 2>/dev/null || echo "Cost Explorer not enabled or no data yet"
+
+teardown: ## Delete all AWS resources. S3 must be emptied first.
+	-aws s3 rm s3://$$(aws cloudformation describe-stacks --stack-name $(STACK) \
+	  --query "Stacks[0].Outputs[?OutputKey=='PolicyBucket'].OutputValue" --output text) --recursive
+	aws cloudformation delete-stack --stack-name $(STACK)
+	aws cloudformation wait stack-delete-complete --stack-name $(STACK)
+	@echo "torn down"
+
+clean: ## Remove local generated seed output
 	rm -rf seed/output/*.json seed/output/policies

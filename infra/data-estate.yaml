@@ -1,0 +1,184 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Northwind Outdoors synthetic data estate — the customer systems an Amazon
+  Connect AI agent must read from. Deliberately heterogeneous: NoSQL orders,
+  relational customers, object-store policy docs.
+
+  Cost posture: DynamoDB on-demand and S3 are effectively free at this volume.
+  Aurora Serverless v2 is configured with MinCapacity 0 so it auto-pauses to
+  storage-only cost when idle. Nothing here is Multi-AZ; this is a lab.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: northwind
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for the Aurora subnet group. The default VPC is fine.
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets in different AZs.
+  AuroraMaxCapacity:
+    Type: Number
+    Default: 2
+    Description: Max ACUs. 2 is ample for 414 rows.
+  AuroraSecondsUntilAutoPause:
+    Type: Number
+    Default: 3600
+    MinValue: 300
+    Description: Idle seconds before scaling to 0 ACU. 300 is the minimum.
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Policy knowledge base source
+  # ---------------------------------------------------------------------------
+  PolicyBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub "${ProjectName}-policies-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+
+  # ---------------------------------------------------------------------------
+  # Orders — the system the "where is my order" intent hits
+  # ---------------------------------------------------------------------------
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-orders"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: order_id
+          AttributeType: S
+        - AttributeName: customer_id
+          AttributeType: S
+        - AttributeName: order_date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: order_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        # An agent almost never has an order_id up front — it has a caller.
+        # Without this GSI the only option is a full scan, which is a finding
+        # in its own right.
+        - IndexName: customer-orders-index
+          KeySchema:
+            - AttributeName: customer_id
+              KeyType: HASH
+            - AttributeName: order_date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  # ---------------------------------------------------------------------------
+  # Tickets — prior contact history
+  # ---------------------------------------------------------------------------
+  TicketsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Sub "${ProjectName}-tickets"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: ticket_id
+          AttributeType: S
+        - AttributeName: customer_id
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ticket_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: customer-tickets-index
+          KeySchema:
+            - AttributeName: customer_id
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---------------------------------------------------------------------------
+  # Customers — Aurora Serverless v2 Postgres, reached via the RDS Data API
+  # ---------------------------------------------------------------------------
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub "${ProjectName} Aurora subnet group"
+      SubnetIds: !Ref SubnetIds
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      # Must be a single line with no newline: EC2 rejects any character outside
+      # a-zA-Z0-9 and . _-:/()#,@[]+=&;{}!$* -- a folded YAML block fails here.
+      GroupDescription: "Aurora SG, no ingress. Access is via the RDS Data API over HTTPS, which does not traverse the VPC."
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+          Description: No egress required
+
+  AuroraCluster:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBClusterIdentifier: !Sub "${ProjectName}-customers"
+      Engine: aurora-postgresql
+      EngineVersion: "16.14"
+      EngineMode: provisioned
+      DatabaseName: northwind
+      MasterUsername: northwind_admin
+      # Password is generated and rotated in Secrets Manager; never in this file.
+      ManageMasterUserPassword: true
+      # Data API. Lets Lambda and the MCP server query without VPC attachment.
+      EnableHttpEndpoint: true
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0
+        MaxCapacity: !Ref AuroraMaxCapacity
+        SecondsUntilAutoPause: !Ref AuroraSecondsUntilAutoPause
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VpcSecurityGroupIds:
+        - !Ref DBSecurityGroup
+      BackupRetentionPeriod: 1
+      DeletionProtection: false
+      StorageEncrypted: true
+
+  AuroraInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub "${ProjectName}-customers-1"
+      DBClusterIdentifier: !Ref AuroraCluster
+      Engine: aurora-postgresql
+      DBInstanceClass: db.serverless
+      PubliclyAccessible: false
+
+Outputs:
+  PolicyBucket:
+    Value: !Ref PolicyBucket
+  OrdersTable:
+    Value: !Ref OrdersTable
+  TicketsTable:
+    Value: !Ref TicketsTable
+  AuroraClusterArn:
+    Value: !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster:${AuroraCluster}"
+  AuroraSecretArn:
+    Value: !GetAtt AuroraCluster.MasterUserSecret.SecretArn
+  AuroraDatabase:
+    Value: northwind

@@ -13,3 +13,6 @@ seed/output/tickets.json
 !seed/output/defect_ledger.json
 !seed/output/policies_answer_key.json
 !seed/output/policies/
+
+# Local stack outputs
+.env

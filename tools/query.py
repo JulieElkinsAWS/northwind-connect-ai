@@ -1,0 +1,151 @@
+"""Thin read access to the live Northwind data estate.
+
+This is deliberately a *plumbing* tool, not an analysis tool. It runs the query
+you write and prints what comes back. It does not profile, count defects, or
+score anything — working out what to ask is the Phase 2 exercise.
+
+Usage:
+  uv run python -m tools.query sql "SELECT * FROM customers LIMIT 5"
+  uv run python -m tools.query tables
+  uv run python -m tools.query scan orders --limit 3
+  uv run python -m tools.query get orders NW-800008
+  uv run python -m tools.query query-customer orders CUST-1035
+  uv run python -m tools.query s3-ls
+  uv run python -m tools.query s3-cat policies/returns-policy-final.md
+"""
+
+import argparse
+import json
+import os
+import sys
+from decimal import Decimal
+
+import boto3.dynamodb.conditions
+
+from load import aws
+from load.dataapi import DataAPI
+
+TABLE_ENV = {
+    "orders": "NORTHWIND_ORDERS_TABLE",
+    "tickets": "NORTHWIND_TICKETS_TABLE",
+}
+
+
+def _json(obj) -> str:
+    def default(o):
+        if isinstance(o, Decimal):
+            return float(o)
+        return str(o)
+
+    return json.dumps(obj, indent=2, default=default)
+
+
+def _table(name: str):
+    try:
+        return aws.resource("dynamodb").Table(os.environ[TABLE_ENV[name]])
+    except KeyError:
+        sys.exit(f"unknown table {name!r}; expected one of {list(TABLE_ENV)}")
+
+
+def cmd_sql(args) -> None:
+    result = DataAPI().execute(args.statement)
+    records = result.get("formattedRecords")
+    if records:
+        print(_json(json.loads(records)))
+    else:
+        print(f"{result.get('numberOfRecordsUpdated', 0)} rows affected")
+
+
+def cmd_tables(args) -> None:
+    """List Postgres tables and their column types."""
+    sql = """
+    SELECT table_name, column_name, data_type, character_maximum_length AS len
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+    ORDER BY table_name, ordinal_position
+    """
+    print(_json(json.loads(DataAPI().execute(sql)["formattedRecords"])))
+
+
+def cmd_scan(args) -> None:
+    resp = _table(args.name).scan(Limit=args.limit)
+    print(_json(resp["Items"]))
+    print(f"\n-- scanned {resp['ScannedCount']} items, returned {resp['Count']}", file=sys.stderr)
+
+
+def cmd_get(args) -> None:
+    key_attr = "order_id" if args.name == "orders" else "ticket_id"
+    resp = _table(args.name).get_item(Key={key_attr: args.key})
+    print(_json(resp.get("Item")) if "Item" in resp else "not found")
+
+
+def cmd_query_customer(args) -> None:
+    """Use the GSI to fetch a customer's records from a DynamoDB table."""
+    index = "customer-orders-index" if args.name == "orders" else "customer-tickets-index"
+    resp = _table(args.name).query(
+        IndexName=index,
+        KeyConditionExpression=boto3.dynamodb.conditions.Key("customer_id").eq(args.customer_id),
+    )
+    print(_json(resp["Items"]))
+    print(f"\n-- {resp['Count']} items", file=sys.stderr)
+
+
+def cmd_s3_ls(args) -> None:
+    s3 = aws.client("s3")
+    bucket = os.environ["NORTHWIND_POLICY_BUCKET"]
+    paginator = s3.get_paginator("list_objects_v2")
+    n = 0
+    for page in paginator.paginate(Bucket=bucket, Prefix=args.prefix):
+        for obj in page.get("Contents", []):
+            print(f"{obj['Size']:>7}  {obj['Key']}")
+            n += 1
+    print(f"\n-- {n} objects in s3://{bucket}/{args.prefix}", file=sys.stderr)
+
+
+def cmd_s3_cat(args) -> None:
+    s3 = aws.client("s3")
+    obj = s3.get_object(Bucket=os.environ["NORTHWIND_POLICY_BUCKET"], Key=args.key)
+    print(obj["Body"].read().decode())
+    print(f"\n-- object metadata: {obj.get('Metadata')}", file=sys.stderr)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="tools.query", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("sql", help="run SQL against Aurora via the Data API")
+    s.add_argument("statement")
+    s.set_defaults(func=cmd_sql)
+
+    s = sub.add_parser("tables", help="show Postgres schema")
+    s.set_defaults(func=cmd_tables)
+
+    s = sub.add_parser("scan", help="scan a DynamoDB table")
+    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("--limit", type=int, default=5)
+    s.set_defaults(func=cmd_scan)
+
+    s = sub.add_parser("get", help="get one DynamoDB item by primary key")
+    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("key")
+    s.set_defaults(func=cmd_get)
+
+    s = sub.add_parser("query-customer", help="query a table's customer GSI")
+    s.add_argument("name", choices=list(TABLE_ENV))
+    s.add_argument("customer_id")
+    s.set_defaults(func=cmd_query_customer)
+
+    s = sub.add_parser("s3-ls", help="list policy objects")
+    s.add_argument("--prefix", default="policies/")
+    s.set_defaults(func=cmd_s3_ls)
+
+    s = sub.add_parser("s3-cat", help="print one policy object")
+    s.add_argument("key")
+    s.set_defaults(func=cmd_s3_cat)
+
+    args = p.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
