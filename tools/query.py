@@ -73,6 +73,25 @@ def cmd_scan(args) -> None:
     print(f"\n-- scanned {resp['ScannedCount']} items, returned {resp['Count']}", file=sys.stderr)
 
 
+def cmd_dump(args) -> None:
+    """Page through an entire table and emit one compact JSON array, for jq.
+
+    Still plumbing, not analysis: this hands you every item and no conclusions.
+    Pipe it into jq to aggregate however you decide is worth aggregating.
+    """
+    table = _table(args.name)
+    items: list[dict] = []
+    kwargs: dict = {}
+    while True:
+        resp = table.scan(**kwargs)
+        items.extend(resp["Items"])
+        if "LastEvaluatedKey" not in resp:
+            break
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    print(json.dumps(items, default=lambda o: float(o) if isinstance(o, Decimal) else str(o)))
+    print(f"-- {len(items)} items", file=sys.stderr)
+
+
 def cmd_get(args) -> None:
     key_attr = "order_id" if args.name == "orders" else "ticket_id"
     resp = _table(args.name).get_item(Key={key_attr: args.key})
@@ -124,6 +143,10 @@ def main() -> None:
     s.add_argument("name", choices=list(TABLE_ENV))
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(func=cmd_scan)
+
+    s = sub.add_parser("dump", help="dump an entire DynamoDB table as compact JSON for jq")
+    s.add_argument("name", choices=list(TABLE_ENV))
+    s.set_defaults(func=cmd_dump)
 
     s = sub.add_parser("get", help="get one DynamoDB item by primary key")
     s.add_argument("name", choices=list(TABLE_ENV))
