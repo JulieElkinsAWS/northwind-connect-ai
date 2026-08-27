@@ -117,6 +117,20 @@ Observed:
 So what?
 Sev:
 
+### C1b — Now run the same probe with a different normalization. Does the count change?
+```bash
+# last 10 digits, so a leading +1 country code cannot hide a collision
+uv run python -m tools.query sql "SELECT count(*) AS groups FROM (SELECT right(regexp_replace(phone,'[^0-9]','','g'),10) FROM customers GROUP BY 1 HAVING count(*) > 1) t"
+```
+If C1b > C1, your detection method was under-reporting. Always run a
+duplicate-detection probe at two normalization strengths before you quote a
+number to a customer — and note the ordering constraint this creates for the
+remediation plan.
+
+Observed:
+So what?
+Sev:
+
 ### C2 — Do all orders point at a customer that exists?
 ```bash
 uv run python -m tools.query dump orders 2>/dev/null | jq -r '[.[].customer_id] | unique | join(",")' > /tmp/order_custs.txt
