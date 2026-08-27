@@ -63,6 +63,16 @@ class Session:
     ani: str | None = None
     channel_email: str | None = None
 
+    # Which policy corpus this contact reads, and how it is retrieved. Both are
+    # None in production and the tool's own defaults apply -- `policies-v2/` and
+    # keyword scoring. Phase 5 sets them per eval cell, which is why they live on
+    # the session rather than in a module global: two cells reading two different
+    # corpora run at the same time, and a global would make the corpus a race.
+    #
+    # Configuration, not state. Nothing below this line ever writes to them.
+    policy_prefix: str | None = None
+    policy_retriever: str | None = None
+
     identity: dict | None = None
     # Masked candidate ids from an AMBIGUOUS lookup. Ids only: the full rows stay
     # in Aurora and are re-read at verification time, so nothing about the
@@ -92,6 +102,17 @@ class Session:
     @property
     def canonical_id(self) -> str | None:
         return self.identity["canonical_customer_id"] if self.identity else None
+
+    @property
+    def deployment(self) -> dict:
+        """The arguments this deployment supplies, for `binding.bind`.
+
+        Empty unless something set them, so the production path is byte-identical
+        to what it was before Phase 5 existed: an empty dict injects nothing and
+        `search_policy` runs on its own defaults.
+        """
+        chosen = {"prefix": self.policy_prefix, "retriever": self.policy_retriever}
+        return {k: v for k, v in chosen.items() if v is not None}
 
     def check(self, name: str) -> None:
         """Raise unless `name` may run in this session's current state."""

@@ -7,7 +7,7 @@ STACK   := northwind-data
 VPC_ID  ?= vpc-0123456789abcdef0
 SUBNETS ?= subnet-0a1b2c3d4e5f67890\,subnet-09876543210fedcba
 
-.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown connect connect-status connect-probe connect-teardown test status teardown cost
+.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown connect connect-status connect-probe connect-teardown test status teardown cost eval eval-dry eval-report
 
 help:
 	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -74,6 +74,18 @@ connect-probe: test ## Drive a real chat end to end and time it against the 8-se
 
 connect-teardown: ## Delete the flow, bot, Lambdas and roles. The instance stays.
 	uv run python -m connect.main --teardown
+
+# Depends on `test` because the grader is sixteen regexes and the whole phase's claim
+# rests on them. Running the grid with a marker that has stopped discriminating spends
+# 216 Bedrock turns to produce a table of abstentions that looks like caution.
+eval: test ## Run the 24-cell grid against live Bedrock and write evals/output/results.json
+	uv run python -m evals.run
+
+eval-dry: ## Pre-flight the behaviour cases and list the work. Calls no model.
+	uv run python -m evals.run --dry-run
+
+eval-report: ## Re-render the tables from the results file. No Bedrock calls.
+	uv run python -m evals.report
 
 status: ## Stack status and Aurora capacity (is it paused?)
 	@aws cloudformation describe-stacks --stack-name $(STACK) \

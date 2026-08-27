@@ -36,6 +36,23 @@ SESSION_BOUND: dict[str, tuple[str, ...]] = {
 # to classify it raises at import instead of silently defaulting to unbound.
 UNBOUND: frozenset[str] = frozenset({"search_policy"})
 
+# Parameters the *deployment* chooses. Not the model, and not the caller either --
+# so this is a third category rather than a special case of SESSION_BOUND, which is
+# about one person's identity.
+#
+# Which policy corpus answers a question has to be server-bound for the same reason
+# the selectors do, and not merely for tidiness. `policies/` still contains the
+# superseded 30-day returns policy, and it still reads as authoritative; a model
+# that could name the corpus could ask the question that gets the answer it
+# expected. `_classify` asserts none of these fields is advertised.
+#
+# Phase 5 is the only caller that sets them, once per eval cell. That is the point:
+# "the same code, the same prompt, the dirty corpus" is a configuration change here,
+# not a second implementation of `search_policy` written to be worse.
+DEPLOYMENT_BOUND: dict[str, tuple[str, ...]] = {
+    "search_policy": ("prefix", "retriever", "bucket"),
+}
+
 # `get_ticket_history` and `request_return_authorization` take `identity_resolved`
 # as an explicit argument -- Phase 3.3 made the orchestrator pass it rather than
 # letting the tool assume, and both default to False so an unbound call refuses.
@@ -126,8 +143,19 @@ def _classify() -> None:
         # be in the business of authoring model-facing text.
         check_description(name, tool["description"])
 
-
-_classify()
+    # Checked against the rewritten schema rather than the registry's, because the
+    # question is what the *model* can send. `search_policy` takes `prefix` in its
+    # Python signature and must never take it from a tool call, and those two facts
+    # are only compatible if something asserts the second one.
+    for name, fields in DEPLOYMENT_BOUND.items():
+        advertised = set(model_facing_spec(BY_NAME[name])["input_schema"]["properties"])
+        leaked = sorted(advertised & set(fields))
+        if leaked:
+            raise RuntimeError(
+                f"{name} advertises {leaked} to the model, but those are deployment "
+                "decisions. A model that can choose the policy corpus can choose the "
+                "one that agrees with it."
+            )
 
 
 def model_facing_spec(tool: dict) -> dict:
@@ -151,27 +179,49 @@ def model_facing_specs() -> list[dict]:
     return [model_facing_spec(t) for t in TOOLS]
 
 
-def bind(name: str, arguments: dict, canonical_id: str | None) -> dict:
+def bind(
+    name: str,
+    arguments: dict,
+    canonical_id: str | None,
+    *,
+    deployment: dict | None = None,
+) -> dict:
     """The arguments the tool actually runs with.
 
     Anything the model sent for a session-bound field is dropped rather than
     overwritten, so an attempt is visible to the caller of this function instead
     of being silently corrected into a valid call.
+
+    `deployment` is keyword-only and defaults to nothing, so a caller that has not
+    heard of Phase 5 gets exactly the previous behaviour: no deployment argument is
+    injected, and `search_policy` runs on its own defaults.
     """
     bound = SESSION_BOUND.get(name, ())
-    clean = {k: v for k, v in (arguments or {}).items() if k not in bound}
+    chosen = DEPLOYMENT_BOUND.get(name, ())
+    clean = {
+        k: v for k, v in (arguments or {}).items() if k not in bound and k not in chosen
+    }
 
     if "customer_id" in bound and canonical_id:
         clean["customer_id"] = canonical_id
     if name in INJECT_IDENTITY_FLAG:
         clean["identity_resolved"] = canonical_id is not None
+    for field in chosen:
+        if deployment and field in deployment:
+            clean[field] = deployment[field]
     return clean
 
 
 def rejected_fields(name: str, arguments: dict) -> list[str]:
-    """Session-bound fields the model tried to set. Names only -- these are PII."""
-    bound = SESSION_BOUND.get(name, ())
-    return sorted(k for k in (arguments or {}) if k in bound)
+    """Fields the model tried to set that it is not entitled to. Names only.
+
+    Names only because the session-bound ones are PII. The deployment-bound ones are
+    not, and they are audited beside them anyway: a model reaching for `prefix` is
+    trying to choose which version of the truth it answers from, which is worth a
+    line in the audit whether or not it succeeded.
+    """
+    not_the_models = set(SESSION_BOUND.get(name, ())) | set(DEPLOYMENT_BOUND.get(name, ()))
+    return sorted(k for k in (arguments or {}) if k in not_the_models)
 
 
 def missing_required(name: str, arguments: dict) -> list[str]:
@@ -182,3 +232,9 @@ def missing_required(name: str, arguments: dict) -> list[str]:
     """
     required = model_facing_spec(BY_NAME[name])["input_schema"]["required"]
     return [r for r in required if not (arguments or {}).get(r)]
+
+
+# Runs at import, and at the bottom rather than beside its definition because it
+# checks `model_facing_spec` -- the question "is this field advertised" can only be
+# asked of the function that decides what is advertised.
+_classify()

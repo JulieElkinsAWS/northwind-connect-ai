@@ -33,19 +33,12 @@ V2 = "policies-v2/"
 ANSWER_KEY = json.load(open("seed/output/policies_answer_key.json"))
 
 # One phrasing per policy the answer key can grade, written in the caller's words.
-# Deliberately avoiding the words the documents use, and avoiding the phrases that
-# trip the effective-date gate -- that gate refuses both retrievers equally and
-# would measure nothing about retrieval.
-PARAPHRASES = {
-    "returns_window": "how long have I got to send something back if I change my mind",
-    "restocking_fee": "will you charge me a fee for taking the tent off my hands",
-    "warranty_term": "how many years am I covered if my camp stove breaks",
-    "return_shipping": "do I have to pay to post the parcel back to you",
-    "price_match": "another shop is selling it cheaper, will you do the same price",
-    "electronics_returns": "can I hand back a headlamp I decided against",
-    "expedited_shipping": "is faster delivery included with my membership",
-    "warranty_proof": "I have lost my receipt, do I need it to make a warranty claim",
-}
+# Imported rather than defined here: Phase 5 grades model answers to these same eight
+# questions, and this probe measures whether retrieval reached the right document for
+# them. Two copies would drift the moment one file's phrasing got tuned, and the two
+# measurements would then be about different questions while reporting
+# comparable-looking percentages.
+from evals.cases import PARAPHRASES  # noqa: E402  - after load_dotenv, deliberately
 
 
 @dataclass

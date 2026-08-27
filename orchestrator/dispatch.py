@@ -48,7 +48,7 @@ def invoke(name: str, arguments: dict, session: Session) -> dict:
             return identity
 
     fn = BY_NAME[name]["fn"]
-    kwargs = bind(name, arguments, session.canonical_id)
+    kwargs = bind(name, arguments, session.canonical_id, deployment=session.deployment)
 
     # Filtered against the real signature rather than trusted, because the tools do
     # not all take the same infrastructure arguments -- `search_policy` reads S3 and

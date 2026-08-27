@@ -24,3 +24,14 @@ seed/output/tickets.json
 # it -- but every value names a resource in one specific account, so a committed
 # copy is a file that is wrong for everybody except the person who generated it.
 .env.connect
+
+# Scratch runs over a restricted grid, from `evals/run.py --out`.
+evals/output/smoke.json
+
+# `evals/output/results.json` is NOT ignored, and it is the one generated file here
+# that has to be committed. Everything else under an `output/` directory in this repo
+# is deterministic and regenerable -- `make seed` reproduces it byte for byte. This
+# is not: it is what three specific models said on one specific day, and re-running
+# `make eval` next month measures different models. It is the evidence behind every
+# number in docs/eval-results.md, so deleting it would leave the claims unsourced.
+

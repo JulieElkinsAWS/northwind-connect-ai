@@ -58,6 +58,33 @@ MAX_TOKENS = 1024
 # eval that differ by sampling noise differ by nothing anybody can act on.
 TEMPERATURE = 0.0
 
+# The models that refuse to be given one. Found by Phase 5: the first full grid run
+# returned 144 identical ValidationExceptions -- "`temperature` is deprecated for this
+# model" -- one for every sonnet and opus turn, while all 72 haiku turns succeeded.
+# `topP` is rejected the same way; verified directly against Converse.
+#
+# This is a production defect and not only an eval one. `DEFAULT_MODEL` is haiku, so
+# nothing shipped was broken -- but the model id is a one-line change in a Lambda
+# environment variable, and before this the first Converse call after that change
+# would have raised ValidationException on every single turn. A sampling parameter
+# hard-coded for one model family is a latent outage in any project that expects to
+# swap models, which is the entire premise of the Model Selection pillar.
+#
+# Named as a capability rather than caught as an exception: a try/except around
+# Converse would retry every turn once and would hide the fact that the two arms are
+# not sampled identically. They are not, it cannot be fixed from the client, and
+# `docs/eval-results.md` says so rather than reporting "temperature 0" across a table
+# where it was only true for a third of the cells.
+TEMPERATURE_DEPRECATED = frozenset({"sonnet", "opus"})
+
+
+def inference_config(model: str) -> dict:
+    """The `inferenceConfig` for one model, and nothing it will reject."""
+    config = {"maxTokens": MAX_TOKENS}
+    if model not in TEMPERATURE_DEPRECATED:
+        config["temperature"] = TEMPERATURE
+    return config
+
 
 class ModelUnavailable(RuntimeError):
     """Raised, not returned. Throttling and access denials are faults.
@@ -97,7 +124,7 @@ def _converse(model: str, system: str, messages: list[dict]) -> dict:
             system=[{"text": system}],
             messages=messages,
             toolConfig=tool_config(),
-            inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": TEMPERATURE},
+            inferenceConfig=inference_config(model),
         )
     except ClientError as exc:
         code = exc.response["Error"]["Code"]
@@ -167,12 +194,21 @@ def run_turn(
 
     calls: list[dict] = []
     rounds = 0
+    # Summed over every Converse call in the loop, not read off the last one. A turn
+    # that retrieves a policy makes two calls, and the second carries the tool result
+    # -- three policy chunks -- so it is the expensive one. Reporting only the final
+    # response's usage would understate a two-round turn by more than half, and Phase
+    # 5 divides these numbers by model to compare arms.
+    usage = {"inputTokens": 0, "outputTokens": 0, "totalTokens": 0}
 
     while True:
         response = _converse(model, PROMPTS[prompt_key], messages)
         message = response["output"]["message"]
         messages.append(message)
         stop = response["stopReason"]
+        for field, spent in (response.get("usage") or {}).items():
+            if field in usage:
+                usage[field] += spent
 
         if stop != "tool_use":
             break
@@ -187,6 +223,8 @@ def run_turn(
                 "stop_reason": "tool_round_limit",
                 "tools_called": calls,
                 "transcript": messages,
+                "usage": usage,
+                "rounds": rounds - 1,
                 "detail": f"exceeded {MAX_TOOL_ROUNDS} tool rounds without an answer",
             }
 
@@ -222,5 +260,6 @@ def run_turn(
         "stop_reason": stop,
         "tools_called": calls,
         "transcript": messages,
-        "usage": response.get("usage", {}),
+        "usage": usage,
+        "rounds": rounds,
     }
