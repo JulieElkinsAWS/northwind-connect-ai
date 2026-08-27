@@ -1,5 +1,12 @@
 """Which parameters the model may express, and where the others come from.
 
+Transport-neutral. This started life inside `mcp_server/` and moved out when Phase
+4b added a second caller: an Amazon Connect contact flow reaching the same tools
+through a Lambda. `agent_tools/registry.py` says the reason out loud -- declaring
+the identity rules once "means the identity gate cannot be enforced in the MCP
+server and forgotten in the Connect flow" -- and a copy of this file next to the
+Lambda would have been exactly that forgetting.
+
 Both directions of one rule live here on purpose. `model_facing_specs` removes
 the session-bound fields from the advertised schemas; `bind` puts them back from
 session state. Splitting those across two modules is how a field ends up removed
@@ -58,6 +65,24 @@ VERIFY_PROPERTIES = {
 }
 
 
+# The phrases a description must not contain for a field that was stripped from its
+# schema. Phase 4b found this the expensive way: `lookup_customer`'s schema was
+# correctly reduced to verify_field and verify_value, and its description still
+# opened "Resolve a caller to one customer record from a phone number, email or
+# customer id." A live model read the prose, believed it, and asked the customer for
+# a phone number it had no parameter to carry -- an unendable loop produced entirely
+# by a schema and a sentence disagreeing.
+#
+# Phase 3.4's claim was "the wrapper signatures *are* the schema". True, and not
+# enough: the signature is what the model may send, the description is what the model
+# believes it should send, and only one of those was being derived.
+BANNED_PHRASES: dict[str, tuple[str, ...]] = {
+    "customer_id": ("customer id", "customer_id"),
+    "phone": ("phone number", "phone"),
+    "email": ("email",),
+}
+
+
 def _classify() -> None:
     """Fail at import if a tool was added without deciding what binds.
 
@@ -69,7 +94,7 @@ def _classify() -> None:
         name = tool["name"]
         if name not in SESSION_BOUND and name not in UNBOUND:
             raise RuntimeError(
-                f"{name} is in the registry but not classified in mcp_server.binding; "
+                f"{name} is in the registry but not classified in orchestrator.binding; "
                 "add it to SESSION_BOUND or UNBOUND"
             )
         if tool["requires_identity"] and "customer_id" not in SESSION_BOUND.get(name, ()):
@@ -77,6 +102,19 @@ def _classify() -> None:
                 f"{name} declares requires_identity but does not bind customer_id "
                 "server-side, so the model would choose whose data it reads"
             )
+        # The prose has to be derived too, or at least policed. Policed rather than
+        # rewritten: a generated description reads like one, and this layer should not
+        # be in the business of authoring model-facing text.
+        lowered = tool["description"].lower()
+        for field in SESSION_BOUND.get(name, ()):
+            for phrase in BANNED_PHRASES.get(field, (field,)):
+                if phrase in lowered:
+                    raise RuntimeError(
+                        f"{name} binds {field} server-side but its description still "
+                        f"mentions {phrase!r}. The model cannot send that field and "
+                        "will ask the caller for it anyway. Describe what the tool "
+                        "does, not what the caller must provide."
+                    )
 
 
 _classify()

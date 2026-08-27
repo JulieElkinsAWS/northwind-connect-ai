@@ -16,7 +16,6 @@ Everything that could be got wrong lives in `binding.py` and `session.py`, where
 it is testable without a protocol. What is left here is transport.
 """
 
-import inspect
 import json
 import logging
 import sys
@@ -27,9 +26,9 @@ from mcp.server.mcpserver import MCPServer
 
 from agent_tools import contracts as c
 from agent_tools.registry import BY_NAME
-from load.dataapi import DataAPI
-from mcp_server.binding import bind, rejected_fields
-from mcp_server.session import ALLOWED, REFUSED_NO_IDENTITY, IdentityGate, Session
+from orchestrator.binding import rejected_fields
+from orchestrator.dispatch import invoke
+from orchestrator.session import ALLOWED, REFUSED_NO_IDENTITY, IdentityGate, Session
 
 SERVER_NAME = "northwind-tools"
 
@@ -99,7 +98,7 @@ def build(session: Session | None = None) -> tuple[MCPServer, Session]:
         # cluster blocks for seconds. Run it off the event loop or one cold resume
         # stalls every other request on this connection.
         try:
-            result = await anyio.to_thread.run_sync(lambda: _invoke(name, arguments, session))
+            result = await anyio.to_thread.run_sync(lambda: invoke(name, arguments, session))
         except IdentityGate as gate:
             session.record(
                 name,
@@ -185,45 +184,6 @@ def build(session: Session | None = None) -> tuple[MCPServer, Session]:
 
 def _json(payload: dict) -> str:
     return json.dumps(payload, indent=2, default=str)
-
-
-def _invoke(name: str, arguments: dict, session: Session) -> dict:
-    """Run one tool with server-bound arguments. Raises on infrastructure faults.
-
-    There is no `except Exception` here, and that is the point. Rule 2 from Phase
-    3.3 says a throttle is an exception and an empty result is a return value; the
-    MCP equivalent is that a raised exception becomes a tool result with `isError`
-    set. Catching it here to return a tidy `{"ok": false, "detail": "..."}` would
-    make an Aurora outage arrive at the model in the same shape as a customer who
-    has no orders -- one layer further from anyone who would notice than it was in
-    Phase 3.3.
-    """
-    db = DataAPI()
-
-    if name in ("lookup_customer", "get_customer_360"):
-        identity = session.resolve(
-            verify_field=arguments.get("verify_field"),
-            verify_value=arguments.get("verify_value"),
-            db=db,
-        )
-        # `lookup_customer` is the identity call and returns the identity result.
-        # `get_customer_360` continues into the fan-out only once resolved -- and
-        # when it does not, it returns candidates and nothing else, which is the
-        # composite's own fail-closed contract rather than a second copy of it.
-        if name == "lookup_customer" or not identity["identity_resolved"]:
-            return identity
-
-    fn = BY_NAME[name]["fn"]
-    kwargs = bind(name, arguments, session.canonical_id)
-
-    # Filtered against the real signature rather than trusted, because the tools do
-    # not all take the same infrastructure arguments -- `search_policy` reads S3 and
-    # has no `db` parameter at all. Passing one anyway would turn a policy question
-    # into a TypeError, which reaches the model as an infrastructure fault.
-    parameters = inspect.signature(fn).parameters
-    if "db" in parameters:
-        kwargs["db"] = db
-    return fn(**{k: v for k, v in kwargs.items() if k in parameters})
 
 
 async def _serve() -> None:

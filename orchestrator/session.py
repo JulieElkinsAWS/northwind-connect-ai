@@ -1,5 +1,9 @@
 """Server-side contact state: the verified selector, the gate, the audit trail.
 
+One session per contact, whatever the transport: a stdio MCP connection in Phase
+3.4, an Amazon Connect chat contact in Phase 4b. The gate lives here rather than in
+either transport so that both get it, and neither can be the one that forgot.
+
 The session exists because `requires_identity` needed somewhere to point. A flag
 saying "identity must be resolved" is meaningless unless something outside the
 model holds *which* identity resolved, and holds it for the life of the contact.

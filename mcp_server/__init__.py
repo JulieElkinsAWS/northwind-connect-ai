@@ -26,14 +26,14 @@ is that customer, because nothing in the call says who the caller is.
 So this package holds one rule, applied in two directions:
 
 **Identity-carrying parameters are bound by the server, never accepted from the
-model.** `mcp_server/binding.py` strips them from the schemas the model is shown
+model.** `orchestrator/binding.py` strips them from the schemas the model is shown
 and injects them from server-side session state on the way in. Not validated --
 removed. A field that is validated still appears in the tool schema, still gets
 populated by the model, and still has to be checked correctly on every path. A
 field the model cannot express cannot be spoofed on any path.
 
 The consequence is that a session is a real object with real state, so
-`mcp_server/session.py` also owns:
+`orchestrator/session.py` also owns:
 
   * where a verified selector comes from (the channel, not the conversation)
   * how an AMBIGUOUS identity gets narrowed without the model choosing

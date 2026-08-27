@@ -19,7 +19,7 @@ import pytest
 from agent_tools import contracts as c
 from agent_tools.customer import VERIFIABLE_FIELDS, narrow_by_verification
 from agent_tools.registry import BY_NAME, TOOLS
-from mcp_server.binding import (
+from orchestrator.binding import (
     SESSION_BOUND,
     UNBOUND,
     bind,
@@ -29,7 +29,7 @@ from mcp_server.binding import (
     rejected_fields,
 )
 from mcp_server.server import build
-from mcp_server.session import MAX_VERIFY_ATTEMPTS, IdentityGate, Session
+from orchestrator.session import MAX_VERIFY_ATTEMPTS, IdentityGate, Session
 
 
 class FakeDB:

@@ -27,12 +27,22 @@ TOOLS = [
         "writes": False,
         "requires_identity": False,
         "description": (
-            "Resolve a caller to one customer record from a phone number, email or "
-            "customer id. Returns identity_resolved plus a resolution of RESOLVED, "
-            "NOT_FOUND, AMBIGUOUS or NO_SELECTOR. When AMBIGUOUS it returns masked "
-            "candidates and the fields that distinguish them; ask one verifying "
-            "question, never read the candidate list to the caller. No other "
-            "customer-data tool may be called until this returns identity_resolved."
+            # Names no selector, deliberately. See BANNED_PHRASES in
+            # orchestrator/binding.py: the schema for this tool advertises only
+            # verify_field and verify_value, and a description that mentions the
+            # fields the model cannot send produces a model that asks the caller
+            # for them anyway.
+            "Identify the caller on this contact, using whatever verified "
+            "identifiers the channel supplied. Call it with no arguments the first "
+            "time. Returns identity_resolved plus a resolution of RESOLVED, "
+            "NOT_FOUND, AMBIGUOUS or NO_SELECTOR. AMBIGUOUS returns masked "
+            "candidates and names the distinguishing fields in verify_with: ask the "
+            "caller to confirm exactly one and pass it back as verify_field and "
+            "verify_value, never reading the candidate list aloud. NO_SELECTOR "
+            "means this contact arrived with nothing to identify anyone by, so "
+            "identity cannot be established in this channel and asking the caller "
+            "cannot change that -- offer a human instead. No other customer-data "
+            "tool may run until this returns identity_resolved."
         ),
         "input_schema": {
             "type": "object",
