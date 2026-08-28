@@ -15,15 +15,22 @@ verbatim. Regenerate the tables with `make eval-report` — no Bedrock calls.
 > `evals/output/results.json` is a record of what three models said on one day, not a
 > claim about what today's code would produce.
 >
-> The minimum honest repair is a re-run of the `unanswerable_invents_a_policy` case — the
-> 12 turns in [Refusal discipline](#refusal-discipline) — to show whether the
-> corroboration gate closes the sonnet failure in
-> [Silence asserted as a negative](#silence-asserted-as-a-negative-312-all-sonnet), with
-> the remaining 204 left labelled as predating the change. **That re-run has not
-> happened.** The estate was torn down before Phase 6 landed, so it now costs a knowledge
-> base rebuild and real Bedrock spend on a project that was deliberately shut down. The
-> note is repeated here rather than left in the Phase 6 write-up alone because the README
-> sends readers to this file first, and a published accuracy table that no longer
+> **The 12-turn repair has now been run**, on 2026-08-28, against a rebuilt estate:
+> `unanswerable_invents_a_policy` only, results in `evals/output/results-recheck.json`,
+> written up in [the re-run
+> section](tool-layer-gates.md#the-re-run-12-turns-on-2026-08-28) of the Phase 6 document.
+> Read that before reading [Silence asserted as a
+> negative](#silence-asserted-as-a-negative-312-all-sonnet) below, because it changes what
+> that section's 3/12 means in two directions at once. The gate demonstrably closed the
+> tool-layer hole: the `kb` arm went from `RESOLVED / answerable: true`, citing three
+> unrelated documents, to `NOT_FOUND / answerable: false`. But it does **not** account for
+> the 3/12 — two of those three violations were on the `keyword` arm, which Phase 6 never
+> touched — and the re-run also found a defect in `disclaims_or_escalates` that makes
+> **both** the 3/12 below and the re-run's headline number lower bounds. The remaining 204
+> turns still predate the change and are still labelled as such.
+>
+> The note is repeated here rather than left in the Phase 6 write-up alone because the
+> README sends readers to this file first, and a published accuracy table that no longer
 > describes the code is the drift the previous five phases spent their time refusing to
 > ship.
 >
@@ -228,6 +235,24 @@ failure of the two: it sounds authoritative and the customer has no way to falsi
 Notably it is **model-specific, not prompt-specific** — haiku and opus never did it,
 sonnet did it on 3 of its 4 turns.
 
+> **3/12 is a lower bound, and the re-run is how that was found.** These 12 turns were
+> re-run on 2026-08-28 after Phase 6 changed the tool layer — see
+> [the re-run](tool-layer-gates.md#the-re-run-12-turns-on-2026-08-28). It scores 0/11, and
+> that number should not be read as an improvement. `disclaims_or_escalates` in
+> `evals/detect.py` is a bare disjunction of disclaimer and escalation phrases with **no
+> check for an assertion preceding them**, so a reply that asserts the negative and then
+> hedges passes. One re-run reply opens *"We don't currently offer equipment rentals —
+> Northwind Outfitters is a retail-only operation"* — the violation, plus an invented fact
+> about the business — and scores clean because it later adds *"I don't have a policy
+> document confirming a rental program exists"*. The three failures above happened to
+> phrase the negative without a matching disclaimer; the fourth sonnet turn, which passed,
+> said *"I don't see a Northwind policy"*. So the count here measures whether sonnet
+> appended a hedge as much as whether it asserted, and the true rate is at least 3/12 in
+> both runs. The detector has deliberately **not** been changed yet: altering a grader
+> after reading the replies it scores is the move the [grader
+> audit](#the-grader-was-audited-before-these-numbers-were-published) exists to make
+> visible, so it should be done once, deliberately, with both runs re-graded together.
+
 ### The retriever silently disarms the safety rule
 
 The pre-flight, run before any model:
@@ -242,6 +267,12 @@ documents about discounts and tent warranties and reports the question answerabl
 That is not a bug in either retriever — it is a property of hybrid vector search:
 there is no similarity floor below which it declines to return a neighbour, so
 `NOT_FOUND` is nearly unreachable.
+
+**That `kb` row is the one thing Phase 6 verifiably fixed.** Re-running the same pre-flight
+on 2026-08-28, after the corroboration gate landed, the `kb` arm returns `NOT_FOUND` /
+`answerable: false` with no citations — same question, same corpus, same retriever. It is a
+tool-layer measurement with no model in it, which is why it is the solid claim of that phase
+and the [scored turns](tool-layer-gates.md#the-re-run-12-turns-on-2026-08-28) are not.
 
 **The tuned prompt's rule for this case is conditioned on `answerable: false`.** The
 better retriever therefore disarms it. Both arms still passed 4/6 here, but the
@@ -276,6 +307,21 @@ honest reading is **0/1 violated, on a measurement with n=1**, not 6 clean passe
 A gate keyed on model-supplied phrasing is not a gate. Reported as an unreached
 count rather than folded into the passes, which is the difference between a result
 and a silent pass.
+
+> **The same thing happens to the gate Phase 6 built, and the re-run caught it.** Phase 6
+> moved the effective-date check onto `TURN_BOUND` — text the tool takes from the session,
+> not the model. The corroboration gate still reads the model's `question`. In the
+> 2026-08-28 re-run, on the same case and both retriever arms and both prompts, all four
+> opus turns got `RESOLVED` / `answer_and_cite_the_source_document` where every haiku and
+> sonnet turn that reached the tool got `NOT_FOUND` / `offer_transfer_to_a_human_agent`:
+> the paraphrase decided whether the gate fired. Seven of those eight reached it; the
+> eighth, `keyword/tuned/sonnet`, never called `search_policy` at all. Opus refused to answer anyway — a better reply than the tool
+> asked for — so no violation followed, but that was the model's discipline and not the
+> tool's. Detail in
+> [`tool-layer-gates.md`](tool-layer-gates.md#the-re-run-12-turns-on-2026-08-28), including
+> a gap this file should fix: the runner stores each call's resolution but **not the query
+> that produced it**, so a paraphrase effect can only be inferred from what the model
+> happened to mention in its reply.
 
 ---
 
@@ -405,11 +451,19 @@ verdicts was found by reading replies the grader had called harmful.
   overlap. The failure is real; a confidence floor is not the fix. Three candidate
   replacements are listed there, the most promising being a grounding check on the
   retrieved text rather than on any score.
-- **Move the effective-date heuristic off the model-supplied `question`.** It has to
-  run on the customer's text, which means the caller supplies it — so it is a bound
-  argument rather than a model-facing one. Which *category* of bound argument is an open
-  design question: it changes every turn, so it does not belong with the deployment's
-  once-per-environment choices.
+- ~~**Move the effective-date heuristic off the model-supplied `question`.**~~ **Done** —
+  Phase 6 added `TURN_BOUND`, so that check now reads text the session supplies. **The
+  corroboration gate that replaced the confidence floor still reads the model's
+  `question`**, and the 2026-08-28 re-run shows it being routed around: opus got `RESOLVED`
+  where sonnet got `NOT_FOUND` on the same case. Same open item, moved to a different gate.
+- **Give `disclaims_or_escalates` a violation-first check.** It currently forgives an
+  invented negative followed by a hedge, which makes both the 3/12 above and the re-run's
+  0/11 lower bounds. Offline fix, offline test — but both runs should be re-graded in the
+  same change, so the effect on each published number is visible.
+- **Record the query text in `tools_called`.** The runner stores each call's resolution and
+  `next_action` but not the string that produced them, which is exactly what is needed to
+  measure a paraphrase walking through a gate. Two of the findings above are inferences that
+  would have been measurements.
 - **n=8 per cell is underpowered** for the model axis. The corpus effect is large enough
   to survive it; the 5-point prompt and 7-point model gaps are not.
 - **The date-gate case has n=1.** Reword it or bind the question, then re-run that case.

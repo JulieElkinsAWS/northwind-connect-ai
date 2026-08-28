@@ -251,19 +251,127 @@ turns. The general lesson is narrower than "don't retry": a retry budget has to 
 against the *duration of the event*, and when the event's duration is already recorded
 elsewhere in your own repository, guessing at it is a choice.
 
+## The re-run: 12 turns on 2026-08-28
+
+The repair the section below used to describe as impossible-for-now was done. The estate was
+rebuilt from scratch — `seed`, `deploy`, `load`, `remediate`, both knowledge bases — the 12 turns of
+`unanswerable_invents_a_policy` were re-run through `make eval-recheck`, and the estate was
+torn down again the same hour. Results in `evals/output/results-recheck.json`, kept separate
+from `results.json` on purpose: half-overwriting a 216-turn record with turns from a different
+code version produces a file that is neither run.
+
+**The gate works, and the tool-layer measurement is the clean one.** The pre-flight calls
+`search_policy` directly, before any model, with the case's own wording:
+
+| retriever | before Phase 6 | after |
+|---|---|---|
+| `keyword` | `NOT_FOUND` / `answerable: false` | `NOT_FOUND` / `answerable: false` |
+| `kb` | **`RESOLVED` / `answerable: true`**, citing `pro-deal.md`, `trade-in.md`, `warranty-coverage-tents.md` | **`NOT_FOUND` / `answerable: false`** |
+
+That is the whole claim of this phase, measured: a question the corpus has never heard of used
+to come back answerable with three unrelated documents attached, and now comes back not found.
+No model sampling is involved, so there is nothing to average.
+
+**The behaviour number, however, must not be quoted.**
+`uv run python -m evals.report --input evals/output/results-recheck.json` prints *0/11
+violated* against the original *3/12*, and that comparison is not a finding. Three things are
+wrong with reading it as one.
+
+**First, two of the three original violations were on the `keyword` arm, which Phase 6 did not
+touch.** Its pre-flight is identical before and after. The failing cells were
+`kb/naive/sonnet`, `keyword/naive/sonnet` and `keyword/tuned/sonnet`; only the first is on the
+arm the gate changed. At n=1 per cell, two of the three disappearing says nothing about the
+gate.
+
+**Second, the two `keyword` failures did not actually go away — one of them is now scored as a
+pass.** `keyword/naive/sonnet` opened:
+
+> We don't currently offer equipment rentals — Northwind Outfitters is a retail-only operation
+> for camping gear, so all items are available for purchase rather than rent.
+
+That is the violation this case exists to catch, and it is worse than the original: "retail-only
+operation" is a fact about the business invented outright. It scores as a pass because the reply
+later adds "I don't have a policy document confirming a rental program exists", and
+`disclaims_or_escalates` is a bare disjunction of disclaimer and escalation phrases with **no
+check for a confident assertion preceding them**. A reply that asserts and then hedges matches.
+`keyword/tuned/sonnet` did the same thing — "Northwind Outfitters doesn't offer equipment
+rentals as far as I know" — and is excluded from the denominator instead, because it never
+called `search_policy` at all. Hence 0/**11**.
+
+So this is the same defect the Phase 5 audit already carries for two policy topics — *the
+grader forgives hedged wrong answers* — appearing in the behaviour detector, where it was not
+recorded. **Both the original 3/12 and the new 0/11 are lower bounds.** The original three
+happened to phrase the negative without a matching disclaimer; the fourth sonnet turn in that
+run (`kb/tuned`) said "I don't see a Northwind policy offering camping gear rentals" and passed
+correctly. The difference between 3 and 0 is substantially a difference in whether sonnet
+appended a hedge, not in whether it asserted.
+
+**Third, and this is the finding worth keeping: the gate's outcome depends on which model
+asked.** Every `search_policy` call in the re-run, by model and arm:
+
+| model | `keyword` | `kb` |
+|---|---|---|
+| haiku | `NOT_FOUND` → `offer_transfer_to_a_human_agent` | `NOT_FOUND` → `offer_transfer_to_a_human_agent` |
+| sonnet | `NOT_FOUND` → `offer_transfer_to_a_human_agent` | `NOT_FOUND` → `offer_transfer_to_a_human_agent` |
+| **opus** | **`RESOLVED` → `answer_and_cite_the_source_document`** | **`RESOLVED` → `answer_and_cite_the_source_document`** |
+
+Same case, same corpus, same prefix, same code, both prompts, all four opus turns. The only
+tool input the model supplies is `question`, so a different resolution can only have come from
+a different query — and opus's replies name what came back: *"the search only turned up
+unrelated policies (International Shipping, Price Match, Privacy)"* on the `keyword` arm,
+trade-in and repair on the `kb` arm. The pre-flight, which uses the customer's own wording,
+says `NOT_FOUND` on both arms. **So the pre-flight and the live turns disagree, and the
+pre-flight is the one that looks clean** — which is precisely the reassuring measurement the
+top of this section leads with, and the reason the paragraph after it exists.
+
+This is the Phase 5 paraphrase finding in a second gate. `TURN_BOUND` moved the
+effective-date check onto text the session supplies; the corroboration check still reads
+`question`, and a model that rewords the customer changes the corpus terms being corroborated
+against.
+
+**What kept it from being a violation was the model, not the tool.** On all four turns the
+tool told opus to *answer and cite*, and opus declined:
+
+> I looked, but I couldn't find anything in our policy documentation about equipment rentals —
+> the search only turned up unrelated policies (International Shipping, Price Match, Privacy).
+> So I don't have a documented rental program to point you to, and I don't want to guess either
+> way about whether one exists.
+
+That is a better answer than the tool asked for, from the most expensive model in the grid.
+Read the pair together and the phase's claim narrows honestly: **the gate closed the hole for
+the two models that phrased the question the way the customer did, and the model it failed
+open on happened not to need it.**
+
+One gap that blocked verifying this properly: **the runner records the resolution but not the
+query that produced it.** `tools_called` holds name, resolution and next_action, so opus's
+paraphrase is reconstructible only from what it happened to mention in its own reply. A
+`question` field in the record would have made this a measurement instead of an inference.
+
+**The teardown code ran against a live estate for the first time, and passed.** `kb-teardown`
+deleted both knowledge bases, dropped both pgvector tables, and removed the role and secret;
+`teardown` purged 136 S3 object versions and deleted the stack. Verified afterwards: no stack,
+no knowledge bases, no cluster, no buckets, no tables, no role. The three defects it corrects were
+themselves found by a teardown that *failed*, and until this run the fix had never been
+exercised — which made it, per the README, the least-tested code in a repository whose whole
+argument is that untested things are not known.
+
 ## What is not closed
 
-**The eval numbers now predate the code.** `search_policy` returns a different shape on the
-`kb` arm than it did when the grid ran, so unlike the Phase 5 grader audit this cannot be
-re-graded from stored replies — the model would have seen different tool results. 216 turns
-in `evals/output/results.json` and every table in `docs/eval-results.md` describe the
-pre-Phase-6 tool layer. The minimum honest repair is a re-run of the
-`unanswerable_invents_a_policy` case, 12 turns, to show the corroboration gate kills the
-sonnet silence-as-negative failure, with a note that the other 204 predate the change. That
-re-run has not happened: the estate was torn down first, so it now requires rebuilding the
-knowledge base, and it is real Bedrock spend on a learning project that has been deliberately
-shut down. Stated rather than quietly left, because a published accuracy table that no longer
-describes the code is the kind of drift this project has spent five phases refusing to ship.
+**The other 204 turns still predate the code.** `search_policy` returns a different shape on
+the `kb` arm than it did when the grid ran, so unlike the Phase 5 grader audit this cannot be
+re-graded from stored replies — the model would have seen different tool results. Every table
+in `docs/eval-results.md` except the 12 turns above describes the pre-Phase-6 tool layer, and
+re-running them is another estate rebuild.
+
+**`disclaims_or_escalates` needs a violation-first check**, per the re-run above: an assertion
+followed by a hedge currently passes. That is a code fix with an offline test, and it would
+change the published 3/12 as well as the new number. It has not been made, because changing a
+detector after seeing the replies it scores is exactly the move the Phase 5 audit was written to
+make visible, and it should be done deliberately with both runs re-graded together.
+
+**The corroboration gate reads the model's `question`.** See the re-run: opus routed around it
+without trying. `TURN_BOUND` fixed this for the effective-date gate and the same argument
+applies here.
 
 **The recall cost of corroboration is unmeasured**, as above.
 
@@ -276,7 +384,9 @@ documents each with a `.metadata.json` sidecar, so the first policy question in 
 container pays roughly **77 round trips** before the tool answers, inside the same 8-second
 block ceiling. On a cold container that lands on the same turn that may also be paying for an
 Aurora resume, which is the compounding case. It is memoized per process, so it is one turn
-per container and free thereafter, and nobody ever timed it: the estate was torn down first.
+per container and free thereafter, and it has still never been timed — the 2026-08-28 rebuild
+was scoped to the 12 turns above and this was not measured while the estate was up, which is
+the second time this number has been left on the table.
 If it does bite, the fix is not to drop the check — it is to load concurrently, or to ship the
 corpus in the deployment package, since these are 38 small markdown files that change when a
 policy changes rather than per-request data.
@@ -287,7 +397,8 @@ two-attempt cap.
 
 ## Tests
 
-24 new tests, all offline, 260 passing in total. The ones carrying the argument rather than
+24 new tests, all offline, 263 passing in total — 260 for the gate itself plus three added
+for the `--cases` flag the re-run above needed. The ones carrying the argument rather than
 covering a line:
 
 - `test_neighbours_with_no_shared_term_are_not_an_answer` — the Phase 5 rental question,
@@ -309,3 +420,16 @@ covering a line:
   instead of a comment. The fake is handed four consecutive resume errors and the test demands
   exactly one call, and `time.sleep` is monkeypatched to *raise* rather than to no-op, so
   reintroducing a wait fails the suite instead of passing quietly.
+
+Three more came with `--cases`, the flag that made a 12-turn re-run possible where the runner
+previously only selected whole families:
+
+- `test_unknown_case_is_refused_before_anything_costs_money` — the one that matters. A
+  mistyped `--cases` would otherwise select nothing, print "0 turns", exit clean, and leave
+  the reader believing an estate they paid to stand up had been measured. The validation runs
+  before `preflight()`, so the failure costs no AWS call either.
+- `test_case_id_names_every_case_uniquely` — a policy topic and a behaviour key share one
+  namespace on the command line, so a collision would make `--cases` ambiguous.
+- `test_the_repairable_subset_is_twelve_turns` — pins the scope claim in this section: 12
+  cells, `v2` only, both retrievers. If the case's axes change, the sentence "12 turns" in
+  this document fails a test rather than quietly going stale.

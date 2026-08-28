@@ -194,9 +194,11 @@ file that is wrong for everybody except the person who generated it.
 - Start with [`docs/eval-results.md`](docs/eval-results.md) — it is the phase that tested
   every claim the earlier ones make.
 - `agent_tools/__init__.py` states the three tool-layer rules so nobody has to infer them.
-- `evals/output/results.json` is committed on purpose. It is the only generated file here
-  that `make seed` cannot reproduce: it is what three specific models said on one
-  specific day, and it is the evidence behind every number in the write-up.
+- `evals/output/results.json` and `results-recheck.json` are committed on purpose. They are
+  the only generated files here that `make seed` cannot reproduce: they are what three
+  specific models said on two specific days, and they are the evidence behind every number
+  in the write-ups. The recheck file is 12 of those turns, re-run after Phase 6 changed the
+  tool layer under them.
 
 ---
 
@@ -217,35 +219,53 @@ this repository describes a real person. The tooling that scans for PII reports 
 **Known gaps, carried openly.** No tests yet for `kb/` or `connect/instance.py`; the
 eval's n=8 per cell is underpowered for the model axis; and two of the eight graded
 topics report their wrong-answer rate as a lower bound because the grader forgives hedged
-wrong answers. Phase 4c (A2A) is designed but not built — see
+wrong answers — the 12-turn re-run found the *behaviour* detector has the same flaw, so
+its numbers are lower bounds too. Phase 4c (A2A) is designed but not built — see
 [`docs/a2a-design.md`](docs/a2a-design.md), which is explicit that it reports no
 measurements.
 
-Two more that are easy to miss because they are about code that only runs at the end.
-**The Phase 5 accuracy tables describe a tool layer Phase 6 replaced** — scoped at the
-top of [`docs/eval-results.md`](docs/eval-results.md). The 12-turn re-run that would
-repair them has now been run into
-[`evals/output/results-recheck.json`](evals/output/results-recheck.json), but it is not
-written up: that file's 12 turns are a record, not yet a finding, and the scope note in
-`docs/eval-results.md` still reads as though the re-run never happened. And **the
-teardown fix has never run against a live
-estate**: the three defects it corrects were found by a teardown that failed, and by the
-time the fix was written the estate was already gone. So the code you would rely on to
-stop paying is the least exercised code here.
+**The Phase 5 accuracy tables describe a tool layer Phase 6 replaced** — scoped at the top
+of [`docs/eval-results.md`](docs/eval-results.md). 12 of the 216 turns have been re-run
+against a rebuilt estate and written up
+([`docs/tool-layer-gates.md`](docs/tool-layer-gates.md#the-re-run-12-turns-on-2026-08-28),
+raw records in
+[`evals/output/results-recheck.json`](evals/output/results-recheck.json)); the other 204
+still predate the change and are labelled as such.
+
+That re-run is worth reading for what it found rather than for the number it produced. The
+gate works at the tool layer — a question the corpus has never heard of went from
+`RESOLVED` with three unrelated citations to `NOT_FOUND`. It also **does not explain the
+behaviour improvement it appears to deliver**: two of the three original violations were on
+the retriever arm Phase 6 never touched, one of them recurs and is now scored as a pass
+because `evals/detect.py` forgives an invented negative followed by a hedge, and the gate's
+outcome turned out to depend on which model paraphrased the question. The detector has
+deliberately not been patched yet — changing a grader after reading the replies it scores is
+the move this project's grader audit exists to make visible.
 
 ---
 
 ## Status
 
-Phases 1 through 5 complete. **The AWS estate has been torn down** — this was built to
+Phases 1 through 6 complete. **The AWS estate has been torn down** — this was built to
 be built and understood, not to be operated, and leaving an Aurora cluster and two
 knowledge bases running to prove they once existed is not a good reason to pay for them.
 
+It was also rebuilt once, on 2026-08-28, for the 12-turn re-run above, and that produced a
+second result worth stating: **the teardown fix ran against a live estate for the first time
+and worked.** The three defects it corrects were found by a teardown that failed, and until
+then the code you would rely on to stop paying was the least exercised code here. It deleted
+both knowledge bases and their pgvector tables, purged 136 noncurrent S3 object versions that
+`s3 rm --recursive` would have left behind, and took the stack down; verified afterwards
+with no stack, no knowledge bases, no cluster, no buckets, no tables and no role left
+standing.
+
 So nothing here is live. What survives is the part that was worth keeping: the code, the
-eleven write-ups, and `evals/output/results.json` — the verbatim replies from 216 turns
-against three real models on 2026-08-26. Every number in
-[`docs/eval-results.md`](docs/eval-results.md) is reproducible from that file with
-`make eval-report`, which calls no AWS API. Standing it back up is `make deploy` through
+eleven write-ups, and the two results files — `evals/output/results.json`, the verbatim
+replies from 216 turns against three real models on 2026-08-26, and
+`results-recheck.json`, 12 of them re-run on 2026-08-28. Every number in
+[`docs/eval-results.md`](docs/eval-results.md) is reproducible from the first with
+`make eval-report`, and the re-run's from the second with `--input`; neither calls an AWS
+API. Standing it back up is `make deploy` through
 `make kb`; the seed data is deterministic, so you get the same broken estate I did.
 
 The last measurement taken before teardown was the most useful one.
@@ -270,9 +290,11 @@ The Phase 5 recommendation is left standing in place with a pointer to the refut
 for the same reason the original grades stay in `results.json`: a project that quietly
 edits its wrong recommendations isn't showing its work.
 
-Still undone: replacing the floor with something that can work (a grounding check on the
-retrieved text is the leading candidate), moving the effective-date gate off the
-model-supplied question, and Phase 4c (A2A).
+Still undone: getting the corroboration gate off the model-supplied question the way the
+effective-date gate already is — `TURN_BOUND` fixed one and the re-run showed the other being
+paraphrased around; giving the behaviour detector a violation-first check and re-grading both
+runs together; re-running the other 204 turns; and Phase 4c (A2A), which is
+[designed](docs/a2a-design.md) and not built.
 
 ---
 
