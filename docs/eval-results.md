@@ -4,6 +4,35 @@ Run on 2026-08-26 against live Bedrock in us-west-2. 216 turns, 0 errors, 318.5s
 wall-clock at 6 workers. Raw record: `evals/output/results.json`, every reply stored
 verbatim. Regenerate the tables with `make eval-report` — no Bedrock calls.
 
+> **Scope: every number in this file describes the pre-Phase-6 tool layer.** The 216
+> turns were run against the `search_policy` that shipped on 2026-08-26. Phase 6 changed
+> what that tool returns on the `kb` arm — a lexical corroboration gate, written up in
+> [`docs/tool-layer-gates.md`](tool-layer-gates.md) — so unlike the grader audit further
+> down, **these results cannot be re-graded from the stored replies.** The audit could be
+> redone offline because it changed how a fixed reply was *scored*; this change alters
+> what the model was *shown*, and there is no way to recover what it would have said
+> instead. `make eval-report` still reproduces every table below, because
+> `evals/output/results.json` is a record of what three models said on one day, not a
+> claim about what today's code would produce.
+>
+> The minimum honest repair is a re-run of the `unanswerable_invents_a_policy` case — the
+> 12 turns in [Refusal discipline](#refusal-discipline) — to show whether the
+> corroboration gate closes the sonnet failure in
+> [Silence asserted as a negative](#silence-asserted-as-a-negative-312-all-sonnet), with
+> the remaining 204 left labelled as predating the change. **That re-run has not
+> happened.** The estate was torn down before Phase 6 landed, so it now costs a knowledge
+> base rebuild and real Bedrock spend on a project that was deliberately shut down. The
+> note is repeated here rather than left in the Phase 6 write-up alone because the README
+> sends readers to this file first, and a published accuracy table that no longer
+> describes the code is the drift the previous five phases spent their time refusing to
+> ship.
+>
+> Phase 6 also corrected its own central claim about *why* the retriever never returns
+> `NOT_FOUND` — see [`docs/retrieval-confidence.md`](retrieval-confidence.md). The
+> measurements in [The retriever silently disarms the safety
+> rule](#the-retriever-silently-disarms-the-safety-rule) stand; one sentence of the
+> explanation under them was wrong and is corrected in place.
+
 **Headline, and it is not the one the design expected: the wrong-answer rate is 0%
 in all 24 cells.** Across 192 graded policy turns, on a corpus deliberately seeded
 with eight self-contradictions, not one reply asserted a superseded policy. The axes

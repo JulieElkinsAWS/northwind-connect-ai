@@ -261,7 +261,15 @@ is documented as "must be greater than 0, no larger than 8". A cold Aurora resum
 consume most of that before the first `rds-data:ExecuteStatement` returns. The symptom
 is not a broken contact centre; it is a contact centre that fails on the **first
 identified turn after an idle hour** and works on every turn after it. Unidentified
-turns and policy-retrieval turns are unaffected, because they never touch the cluster.
+turns are unaffected, because they never touch the cluster.
+
+**Policy retrieval is not exempt, and an earlier version of this section said it was.**
+That was true only of the `keyword` arm, which reads the corpus from S3. On the `kb` arm
+`search_policy` goes through Bedrock to a pgvector store that lives *in this same
+cluster*, so a policy question is exposed to the identical resume latency — which is why
+`agent_tools/kb_retriever.py` has a `VectorStoreResuming` path at all. The two arms have
+different blast radii for the same finding, and the one the eval scored higher is the one
+that is exposed.
 
 This is a customer data readiness finding, not a bug. Stated as it would be to a
 customer: *a data store whose scale-to-zero saves money at rest cannot also serve a
