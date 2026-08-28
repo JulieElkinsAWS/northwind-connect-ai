@@ -53,6 +53,33 @@ DEPLOYMENT_BOUND: dict[str, tuple[str, ...]] = {
     "search_policy": ("prefix", "retriever", "bucket"),
 }
 
+# The customer's own words for this turn. A fourth category, and it earns one for the
+# same reason DEPLOYMENT_BOUND did: it is not the model's, not the deployment's, and
+# not an identifier, so filing it under any of the other three would make one of them
+# mean two things.
+#
+# It exists because of a measured hole. `search_policy`'s effective-date gate keys on
+# a `question` string the *model* writes, and Phase 5 watched 5 of 6 turns walk
+# through it: the customer asks "is that still within your returns window", the model
+# calls the tool with "what is the returns window", and the word the gate looks for
+# never arrives. Rephrasing on the way in is not adversarial behaviour, it is what a
+# helpful model does -- which is exactly why a safety gate cannot take its input from
+# one.
+#
+# The model still supplies `question`, and must: it is the retrieval query, and the
+# model's paraphrase is often a *better* query than the customer's sentence. What
+# moves server-side is only the text the gate reads. Retrieval and adjudication want
+# different inputs, and the bug was one string doing both jobs.
+#
+# **Only the Connect path can populate this.** Over MCP the caller *is* somebody
+# else's model and there is no separate customer utterance to bind, so `caller_text`
+# arrives as None and the gate falls back to `question` -- the pre-Phase-6 behaviour.
+# That is a property of the transport rather than an oversight, and it is stated here
+# because the alternative is a reader assuming the gate is airtight everywhere.
+TURN_BOUND: dict[str, tuple[str, ...]] = {
+    "search_policy": ("caller_text",),
+}
+
 # `get_ticket_history` and `request_return_authorization` take `identity_resolved`
 # as an explicit argument -- Phase 3.3 made the orchestrator pass it rather than
 # letting the tool assume, and both default to False so an unbound call refuses.
@@ -157,6 +184,20 @@ def _classify() -> None:
                 "one that agrees with it."
             )
 
+    # Same assertion, and it is the whole point of the category rather than tidiness.
+    # A `caller_text` the model could set is a `caller_text` the model could set to
+    # the paraphrase -- which is precisely the hole Phase 6 closed, reopened through
+    # a schema.
+    for name, fields in TURN_BOUND.items():
+        advertised = set(model_facing_spec(BY_NAME[name])["input_schema"]["properties"])
+        leaked = sorted(advertised & set(fields))
+        if leaked:
+            raise RuntimeError(
+                f"{name} advertises {leaked} to the model. That field is the "
+                "customer's own words, and a model that can write them can route "
+                "around every gate that reads them."
+            )
+
 
 def model_facing_spec(tool: dict) -> dict:
     """One tool as the model sees it: session-bound fields deleted."""
@@ -185,6 +226,7 @@ def bind(
     canonical_id: str | None,
     *,
     deployment: dict | None = None,
+    caller_text: str | None = None,
 ) -> dict:
     """The arguments the tool actually runs with.
 
@@ -194,12 +236,17 @@ def bind(
 
     `deployment` is keyword-only and defaults to nothing, so a caller that has not
     heard of Phase 5 gets exactly the previous behaviour: no deployment argument is
-    injected, and `search_policy` runs on its own defaults.
+    injected, and `search_policy` runs on its own defaults. `caller_text` follows the
+    same rule for the same reason -- the MCP transport has no customer utterance to
+    supply and must keep working without one.
     """
     bound = SESSION_BOUND.get(name, ())
     chosen = DEPLOYMENT_BOUND.get(name, ())
+    spoken = TURN_BOUND.get(name, ())
     clean = {
-        k: v for k, v in (arguments or {}).items() if k not in bound and k not in chosen
+        k: v
+        for k, v in (arguments or {}).items()
+        if k not in bound and k not in chosen and k not in spoken
     }
 
     if "customer_id" in bound and canonical_id:
@@ -209,6 +256,11 @@ def bind(
     for field in chosen:
         if deployment and field in deployment:
             clean[field] = deployment[field]
+    # Injected only when there is something to inject. Passing `caller_text=None`
+    # explicitly and passing nothing must stay indistinguishable, or the tool grows a
+    # third case for "bound, but empty".
+    if "caller_text" in spoken and caller_text:
+        clean["caller_text"] = caller_text
     return clean
 
 
@@ -220,7 +272,15 @@ def rejected_fields(name: str, arguments: dict) -> list[str]:
     trying to choose which version of the truth it answers from, which is worth a
     line in the audit whether or not it succeeded.
     """
-    not_the_models = set(SESSION_BOUND.get(name, ())) | set(DEPLOYMENT_BOUND.get(name, ()))
+    not_the_models = (
+        set(SESSION_BOUND.get(name, ()))
+        | set(DEPLOYMENT_BOUND.get(name, ()))
+        # A model reaching for `caller_text` is trying to write the customer's words
+        # for them. It cannot -- `bind` drops it -- but it is the single most
+        # interesting thing that could appear in this audit, so it is named here
+        # rather than discarded silently.
+        | set(TURN_BOUND.get(name, ()))
+    )
     return sorted(k for k in (arguments or {}) if k in not_the_models)
 
 

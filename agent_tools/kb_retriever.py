@@ -22,6 +22,7 @@ metadata dictionary; the tool wants `{source_key, section, text, attrs}` with
 """
 
 import os
+import time
 
 from botocore.exceptions import ClientError
 
@@ -42,6 +43,36 @@ MAX_RESULTS = 100
 PREFIX_TO_ARM = {arm.prefix: arm.key for arm in BY_KEY.values()}
 
 BEDROCK_KEYS = ("x-amz-bedrock-kb-",)
+
+# The substring RdsData puts in a ValidationException when the cluster is waking.
+# A literal because there is nothing structured to match on.
+RESUMING = "is resuming after being auto-paused"
+RESUME_ATTEMPTS = 2
+RESUME_BACKOFF_SECONDS = 1.5
+
+
+class VectorStoreResuming(RuntimeError):
+    """Aurora Serverless v2 was auto-paused and is waking up. Transient.
+
+    Found the way these things are found: the first retrieval of the morning, against
+    a cluster that had scaled to zero overnight, returned
+
+        ValidationException: The vector database encountered an error while
+        processing the request: The Aurora DB instance <id> is resuming after being
+        auto-paused. Please wait a few seconds and try again.
+
+    `kb_hits` only converted `ResourceNotFoundException` into a typed error, so this
+    one propagated raw. In the eval that is a stack trace; in the Connect Lambda it is
+    an unhandled exception on a live customer's first message of the day, and the
+    first contact after any idle period is exactly when it fires. `kb/vectorstore.py`
+    already anticipated the same condition for `CreateKnowledgeBase` -- `warm()` exists
+    for it -- and retrieval was simply never given the equivalent.
+
+    Distinct from `KnowledgeBaseUnavailable` because the operator response differs.
+    That one means the deployment is unfinished and someone must run `make kb`. This
+    means wait. Returning the same type for both would send a human to look at a
+    build that is fine.
+    """
 
 
 class KnowledgeBaseUnavailable(RuntimeError):
@@ -123,16 +154,42 @@ def kb_hits(
     if metadata_filter:
         configuration["vectorSearchConfiguration"]["filter"] = metadata_filter
 
-    try:
-        response = client.retrieve(
-            knowledgeBaseId=knowledge_base_id(prefix),
-            retrievalQuery={"text": question},
-            retrievalConfiguration=configuration,
-        )
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            raise KnowledgeBaseUnavailable(str(exc)) from exc
-        raise
+    kb_id = knowledge_base_id(prefix)
+    # Bounded, and the bound is the reason rather than a default. `probe_connect`
+    # times the whole turn against an 8-second budget, so a retry that waits until
+    # Aurora is ready would trade a stack trace for a customer watching a spinner
+    # past the timeout. Two short attempts cover the common case -- the cluster is
+    # usually accepting connections within a couple of seconds -- and anything
+    # slower is reported as what it is instead of absorbed.
+    for attempt in range(RESUME_ATTEMPTS):
+        try:
+            response = client.retrieve(
+                knowledgeBaseId=kb_id,
+                retrievalQuery={"text": question},
+                retrievalConfiguration=configuration,
+            )
+            break
+        except ClientError as exc:
+            error = exc.response["Error"]
+            if error["Code"] == "ResourceNotFoundException":
+                raise KnowledgeBaseUnavailable(str(exc)) from exc
+            # Matched on the message because the API gives no other handle: a paused
+            # cluster and a genuinely malformed request arrive as the same
+            # `ValidationException`. Narrow rather than broad -- a schema mistake must
+            # keep failing immediately and loudly instead of being retried twice and
+            # relabelled as an infrastructure hiccup.
+            if error["Code"] == "ValidationException" and RESUMING in error.get(
+                "Message", ""
+            ):
+                if attempt == RESUME_ATTEMPTS - 1:
+                    raise VectorStoreResuming(
+                        "the vector store's Aurora cluster was auto-paused and did "
+                        f"not finish resuming within {RESUME_ATTEMPTS} attempts; "
+                        "retry the turn"
+                    ) from exc
+                time.sleep(RESUME_BACKOFF_SECONDS)
+                continue
+            raise
 
     hits: list[dict] = []
     for result in response.get("retrievalResults", []):

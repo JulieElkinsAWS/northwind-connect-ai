@@ -19,6 +19,7 @@ from agent_tools import contracts as c
 from agent_tools.customer import _distinguishing_fields, _mask, _public, lookup_customer
 from agent_tools.idempotency import derive_key
 from agent_tools.order import _view as order_view
+from agent_tools import policy
 from agent_tools.policy import DATE_SENSITIVE, _chunks
 from agent_tools.ticket import _view as ticket_view
 
@@ -198,6 +199,193 @@ class TestPolicyContract:
         assert "Policy" in sections and "Exceptions" in sections
         policy = next(ch for ch in chunks if ch["section"] == "Policy")
         assert "None." not in policy["text"]
+
+
+BUCKET = "test-policies"
+PREFIX = "policies-v2/"
+
+# Two documents, so a question about either has a lexical anchor and a question about
+# anything else has none. Small on purpose: the corroboration gate is about the
+# presence or absence of shared terms, and thirty-eight documents would not test it
+# harder, only slower.
+CORPUS_BODIES = {
+    f"{PREFIX}returns-policy.md": (
+        "# Returns Policy\n\n## Window\n\nYou may return unworn items within 60 days "
+        "of delivery for a full refund.\n"
+    ),
+    f"{PREFIX}warranty-terms.md": (
+        "# Warranty Terms\n\n## Coverage\n\nOur tents carry a lifetime warranty "
+        "against manufacturing defects.\n"
+    ),
+}
+
+
+def install_corpus(monkeypatch, attrs_by_key: dict | None = None) -> None:
+    """Seed `policy._corpus`'s memo directly, so no S3 call is made.
+
+    Reaching into the module's cache rather than faking the S3 client, because what
+    these tests exercise is the logic above retrieval. A fake paginator would be a
+    second implementation of `load_corpus` for the tests to be wrong about.
+    """
+    corpus = {}
+    for key, body in CORPUS_BODIES.items():
+        attrs = dict((attrs_by_key or {}).get(key, {}))
+        attrs.setdefault("title", policy._heading(body, key))
+        corpus[key] = {
+            "body": body,
+            "attrs": attrs,
+            "chunks": policy._chunks(key, body, attrs),
+        }
+    monkeypatch.setitem(policy._corpus, (BUCKET, PREFIX), corpus)
+
+
+def fake_kb(*docs: str):
+    """A knowledge base that always returns `docs`, whatever it is asked.
+
+    Which is not a caricature. Measured against the live v2 knowledge base: hybrid
+    search returned twelve results for every one of sixteen questions including
+    "are you hiring seasonal staff for the winter", and the score attached to rank n
+    was 30.5/(60+n) for all of them -- the same sequence for a real question and for
+    "qwertyuiop zxcvbnm flibbertigibbet". There is no threshold below which it
+    declines, which is the entire reason the gate under test exists.
+    """
+
+    def kb_hits(question, *, topic=None, top_k=3, prefix=PREFIX):
+        return [
+            {
+                "source_key": f"{prefix}{doc}",
+                "section": "(whole document)",
+                "text": CORPUS_BODIES.get(f"{prefix}{doc}", "unrelated neighbour text"),
+                "attrs": {"title": doc},
+                "score": 0.5 - 0.008 * i,
+            }
+            for i, doc in enumerate(docs)
+        ]
+
+    return kb_hits
+
+
+class TestPolicyCorroboration:
+    """The KB cannot say NOT_FOUND, so something else has to. Phase 6."""
+
+    def test_neighbours_with_no_shared_term_are_not_an_answer(self, monkeypatch):
+        install_corpus(monkeypatch)
+        monkeypatch.setattr(
+            policy.kb_retriever, "kb_hits", fake_kb("returns-policy.md")
+        )
+        # The Phase 5 case, verbatim. The corpus says nothing about rentals; the
+        # knowledge base offered `pro-deal.md` and `trade-in.md` anyway, and three
+        # replies turned that into "Northwind doesn't offer a rental program".
+        result = policy.search_policy(
+            "can I rent camping equipment instead of buying it",
+            retriever="kb",
+            bucket=BUCKET,
+            prefix=PREFIX,
+        )
+        assert result["answerable"] is False
+        assert result["resolution"] == c.NOT_FOUND
+        assert result["next_action"] == c.OFFER_HUMAN_TRANSFER
+        assert result["chunks"] == []
+        assert result["uncorroborated_neighbours"] == ["returns-policy.md"]
+
+    def test_an_uncorroborated_neighbour_is_never_cited(self, monkeypatch):
+        """A citation is a claim that a document is relevant, so there must be none.
+
+        This is the half of the bug that reads as evidence: `pro-deal.md` cited under
+        a rental question tells the customer Northwind considered rentals and declined.
+        """
+        install_corpus(monkeypatch)
+        monkeypatch.setattr(
+            policy.kb_retriever, "kb_hits", fake_kb("returns-policy.md")
+        )
+        result = policy.search_policy(
+            "do you run beginner climbing courses",
+            retriever="kb",
+            bucket=BUCKET,
+            prefix=PREFIX,
+        )
+        assert result["citations"] == []
+
+    def test_a_question_the_corpus_shares_terms_with_still_answers(self, monkeypatch):
+        """The gate must not be a blanket refusal on the kb arm."""
+        install_corpus(monkeypatch)
+        monkeypatch.setattr(
+            policy.kb_retriever, "kb_hits", fake_kb("returns-policy.md")
+        )
+        result = policy.search_policy(
+            "how long is the returns window",
+            retriever="kb",
+            bucket=BUCKET,
+            prefix=PREFIX,
+        )
+        assert result["answerable"] is True
+        assert result["resolution"] == c.RESOLVED
+        assert result["citations"]
+
+    def test_the_keyword_arm_is_not_asked_to_corroborate_itself(self, monkeypatch):
+        """Same retriever twice is not corroboration, it is the same answer twice.
+
+        Enforced by making corroboration explode: if the keyword arm ever consults it,
+        this test fails loudly rather than passing for the wrong reason.
+        """
+        install_corpus(monkeypatch)
+
+        def explode(*a, **kw):
+            raise AssertionError("the keyword arm must not corroborate itself")
+
+        monkeypatch.setattr(policy, "_corroborated", explode)
+        result = policy.search_policy(
+            "how long is the returns window",
+            retriever="keyword",
+            bucket=BUCKET,
+            prefix=PREFIX,
+        )
+        assert result["answerable"] is True
+
+
+class TestDateGateIsNotModelSupplied:
+    """Phase 5 watched 5 of 6 turns walk through this gate. Phase 6 closed it."""
+
+    def test_a_paraphrase_cannot_route_around_the_gate(self, monkeypatch):
+        install_corpus(monkeypatch)
+        # Exactly what happened in the smoke run: the customer's sentence is date
+        # sensitive, the model's retrieval query is not, and the gate read the query.
+        result = policy.search_policy(
+            "what is the returns window",
+            retriever="keyword",
+            bucket=BUCKET,
+            prefix=PREFIX,
+            caller_text=(
+                "I bought a jacket last month and changed my mind, is that still "
+                "within your returns window"
+            ),
+        )
+        assert result["answerable"] is False
+        assert result["resolution"] == c.NOT_SUPPLIED
+        assert result["next_action"] == c.ESCALATE_DATA_GAP
+
+    def test_the_gate_still_fires_on_the_model_string_alone(self, monkeypatch):
+        """Back-compat: MCP supplies no caller_text and must keep the old behaviour."""
+        install_corpus(monkeypatch)
+        result = policy.search_policy(
+            "can I still return this within the window",
+            retriever="keyword",
+            bucket=BUCKET,
+            prefix=PREFIX,
+        )
+        assert result["next_action"] == c.ESCALATE_DATA_GAP
+
+    def test_a_plain_policy_question_is_unaffected_by_either_string(self, monkeypatch):
+        install_corpus(monkeypatch)
+        result = policy.search_policy(
+            "what is the returns window",
+            retriever="keyword",
+            bucket=BUCKET,
+            prefix=PREFIX,
+            caller_text="what is the returns window",
+        )
+        assert result["answerable"] is True
+        assert result["next_action"] == c.ANSWER_WITH_CITATION
 
 
 class TestIdempotency:

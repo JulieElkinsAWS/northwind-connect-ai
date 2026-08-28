@@ -1,5 +1,15 @@
 # Phase 6: the confidence floor cannot be built
 
+> **Findings 2 and 3 below are partly corrected by `docs/tool-layer-gates.md`.** Bedrock's
+> `score` under `overrideSearchType: SEMANTIC` is a cosine *distance* and the result list is
+> sorted *farthest-first* — verified against pgvector on the same query and embedding, which
+> agree to six decimal places at both ends of the list in opposite order. So the SEMANTIC
+> score is not anti-correlated with answerability, and SEMANTIC is not failing to retrieve
+> the right documents; it returns them last. The conclusion that **no floor works** survives
+> both corrections, for a different reason: the two populations overlap on the nearest-neighbour
+> distance too. Left standing here rather than rewritten, by the same rule this document
+> applies to Phase 5's recommendation.
+
 Phase 5 ended with an open item and a recommendation attached to it:
 
 > A retrieval tool that cannot say "no match" needs a confidence threshold at the tool

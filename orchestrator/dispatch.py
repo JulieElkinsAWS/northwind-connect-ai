@@ -21,8 +21,14 @@ from orchestrator.binding import bind
 from orchestrator.session import Session
 
 
-def invoke(name: str, arguments: dict, session: Session) -> dict:
+def invoke(
+    name: str, arguments: dict, session: Session, *, caller_text: str | None = None
+) -> dict:
     """Run one tool with server-bound arguments. Raises on infrastructure faults.
+
+    `caller_text` is the customer's verbatim message for this turn, passed straight
+    through to `bind`. Keyword-only and optional because the MCP transport has no such
+    thing to pass -- see `orchestrator.binding.TURN_BOUND`.
 
     There is no `except Exception` here, and that is the point. Rule 2 from Phase
     3.3 says a throttle is an exception and an empty result is a return value; the
@@ -48,7 +54,13 @@ def invoke(name: str, arguments: dict, session: Session) -> dict:
             return identity
 
     fn = BY_NAME[name]["fn"]
-    kwargs = bind(name, arguments, session.canonical_id, deployment=session.deployment)
+    kwargs = bind(
+        name,
+        arguments,
+        session.canonical_id,
+        deployment=session.deployment,
+        caller_text=caller_text,
+    )
 
     # Filtered against the real signature rather than trusted, because the tools do
     # not all take the same infrastructure arguments -- `search_policy` reads S3 and

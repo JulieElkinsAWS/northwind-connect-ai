@@ -1,0 +1,247 @@
+# Phase 6: two gates that were not gates
+
+Phase 5 shipped a wrong-answer rate of 0% in all 24 cells and then listed, honestly, the
+reasons that number was not as good as it looked. Two of those open items were not
+measurement gaps but production defects in the shipped path:
+
+> **Fix the silence-as-negative failure at the tool layer, not the prompt.** `search_policy`
+> should return a confidence floor so the KB can report `NOT_FOUND`.
+
+> **Move the effective-date heuristic off the model-supplied `question`.** It has to run on
+> the customer's text, which means the caller supplies it, which means it is a
+> `DEPLOYMENT_BOUND` argument rather than a model-facing one.
+
+Both are closed. Neither is closed the way it was written, and the first one could not be:
+the confidence floor is unbuildable, which `docs/retrieval-confidence.md` establishes and
+this document does not repeat. What follows is what replaced it, plus a correction to two
+of that document's conclusions, plus a third defect found on the way.
+
+Raw data: `evals/output/kb_calibration.json` (Bedrock's Retrieve responses) and
+`evals/output/kb_calibration_pgvector.json` (the same questions scored against pgvector
+directly, plus a harder negative population). Both were captured on 2026-08-28 against the
+live estate. It has since been torn down, so neither can be regenerated.
+
+---
+
+## Correction: the SEMANTIC score is a distance, sorted farthest-first
+
+`docs/retrieval-confidence.md` reports two things about `overrideSearchType: SEMANTIC` that
+are artifacts of reading Bedrock's `score` as a similarity. It is not one. It is a **cosine
+distance**, and the result list is returned **farthest-first**, so rank 1 is the worst match
+in the retrieved set and the best match is last.
+
+Verified against pgvector on the same query with the same embedding, which is the only way
+to check a number whose units the API does not state:
+
+| | Bedrock SEMANTIC | pgvector `embedding <=> query` |
+|---|---|---|
+| `returns-policy-v2-FINAL-updated.md` (the answer-key document) | rank **38 of 38**, score 0.600237 | **nearest** of 38, distance **0.600237** |
+| `price-match-policy-updated.md` | rank **1**, score 1.002403 | **farthest** of 38, distance **1.002403** |
+
+The scores match to six decimal places at both ends of the list, in the opposite order. Two
+conclusions change:
+
+- **"The SEMANTIC score is anti-correlated with answerability" is wrong.** The published
+  table ranks queries by their rank-1 score, which under distance semantics is the distance
+  to the *farthest* retrieved document — a statistic about the tail of the corpus rather than
+  about the match. Scored on the nearest neighbour instead, the rental question sits at
+  0.7762 and lands in the middle of the answerable set, not above it. The direction is
+  correct. It simply does not separate.
+- **"SEMANTIC does not surface the correct document in the top five for a single one of the
+  eight topics" is true as measured and misleading as read.** The top five are the five
+  *farthest* documents. The correct document is at the bottom of the list, where it belongs
+  under the sort Bedrock actually applied. Semantic retrieval is not broken here, and the
+  embeddings and the HNSW index are demonstrably fine — 0.600237 is the same number both
+  systems computed for the same pair.
+
+What survives unchanged is the finding that matters, Finding 1: the HYBRID `score` is
+`30.5/(60+rank)`, normalised Reciprocal Rank Fusion, identical for a real question and for
+`qwertyuiop zxcvbnm flibbertigibbet`. I reproduced that independently before seeing the
+other measurement. Also unchanged is the mechanistic story, which the corrected reading
+actually supports: the rental question's nearest neighbours are `pro-deal.md` and
+`trade-in.md`, both about alternative ways to acquire gear, and it is genuinely close to
+them. Proximity is not answerability.
+
+Two things worth reporting upstream fall out of this. Returning a distance in a field named
+`score`, sorted so that higher is first, is at best a documentation defect — every consumer
+that treats `score` the way every other search API uses it will invert its own results. And
+HYBRID exposing normalised RRF in the same field, with no way to recover the underlying
+relevance, means the two search types put incomparable quantities behind one name.
+
+## Why no floor works, in one line
+
+A floor needs the worst answerable question to score better than the best unanswerable one.
+On the nearest-neighbour distance that pgvector and Bedrock agree on:
+
+| signal | answerable | unanswerable | gap |
+|---|---|---|---|
+| cosine distance (lower better) | 0.5312 – 0.7805 | 0.7079 – 0.9050 | **−0.0726** |
+| lexical term overlap (higher better) | 2 – 4 | 0 – 3 | **−1** |
+
+Both overlap, and they overlap on the same case. `gift_wrap` — *"do you gift wrap orders
+before you send them"*, which the corpus does not cover — sits at distance 0.7695 with
+overlap 2, and beats answerable `electronics_returns` (0.7805, overlap 2) on **both**
+features. So no monotone threshold on either signal, or on the pair, separates them.
+
+The four `NEAR` negatives — instalments, gift wrap, climbing courses, student discount — are
+the reason this is worth stating rather than assuming. Subjects the corpus is silent on but
+which sit beside something it covers are where every candidate signal failed. A calibration
+run using only obviously-remote negatives would have reported a clean separation and
+recommended a number.
+
+The structural reason is that a 38-document single-retailer policy corpus is semantically
+dense. Every document is fluent on-topic retail prose about outdoor equipment; so is every
+question, answerable or not.
+
+## What shipped instead: corroboration, not confidence
+
+The one claim that does hold on this sample is weaker and one-sided: **all eight answerable
+questions score lexical overlap ≥ 2, and `rentals`, `jobs` and `dogs` score exactly 0.** So
+rather than asking the vector store how sure it is — which it cannot answer — `search_policy`
+asks a second, independent question: *does any document in this corpus share a term with
+this question at all?*
+
+```python
+if using_kb and not _corroborated(question, ...):
+    return {"answerable": False, "resolution": NOT_FOUND, "chunks": [], "citations": [], ...}
+```
+
+Three decisions in that, each of which could go the other way:
+
+- **`NOT_FOUND`, not a new refusal.** The contract vocabulary already has the right word, and
+  reusing it means the tuned prompt, the Connect flow and the eval grader all need no change.
+  A seventh vocabulary word would have needed six edits to say what one already said.
+- **`citations` is emptied, not passed through.** This is the half of the Phase 5 failure that
+  read as *evidence*. `pro-deal.md` cited under a rental question tells the customer Northwind
+  considered rentals and declined; that is worse than no answer. The neighbours are still
+  returned, under `uncorroborated_neighbours`, because an operator debugging retrieval needs
+  them and a customer must never see them presented as support.
+- **Only on the `kb` arm.** On the keyword arm the corroborating query *is* the retrieval
+  query, so the check would be the same retriever agreeing with itself. A test monkeypatches
+  `_corroborated` to raise, so that stays true.
+
+**The honest cost:** this makes the knowledge base's reach partly conditional on the keyword
+retriever's, which is close to the opposite of the reason to buy a vector store. All eight
+paraphrases survive it — they were deliberately worded to avoid corpus vocabulary and they
+still clear overlap ≥ 2 — but n=8 does not license the general claim, and a genuinely
+answerable question phrased with no shared term would now be refused. That is a fail-closed
+direction rather than a wrong answer, which is the right way round, and it is a real
+regression in recall that the current evidence cannot size.
+
+Of the three replacements `docs/retrieval-confidence.md` left open, this is closest to its
+option 1, a grounding check on the retrieved text rather than on a score — but done
+lexically and locally rather than by asking a model, so it costs no second inference call
+inside an 8-second turn budget. Its option 1 in the fuller sense, a cheap model judging
+whether the retrieved chunks contain an answer, remains the better long-term mechanism and
+is the thing to build if this recall cost turns out to bite.
+
+## The effective-date gate: `TURN_BOUND`
+
+Phase 5 measured 5 of 6 turns walking straight through `search_policy`'s effective-date
+check. The gate keyed on `question`, and `question` is written by the model:
+
+| the customer says | the model retrieves with | the gate sees |
+|---|---|---|
+| *"is that still within your returns window"* | *"what is the returns window"* | no date-sensitive phrasing |
+
+This is not a model behaving badly. The paraphrase is a *better* retrieval query. That is
+exactly why a safety gate cannot take its input from one — and the general form of the bug
+is one string doing two jobs, retrieval and adjudication, which want different inputs.
+
+The open item proposed making the customer's text a `DEPLOYMENT_BOUND` argument. It is not:
+`DEPLOYMENT_BOUND` is what the *deployment* chooses, once per environment — which corpus,
+which retriever — and `caller_text` changes on every turn. Filing it there would make that
+category mean two things, and the assertion that protects it ("no deployment field is ever
+advertised") would then also be protecting something with completely different lifetime and
+provenance. So it is a fourth category, `TURN_BOUND`:
+
+```python
+TURN_BOUND = {"search_policy": ("caller_text",)}
+```
+
+`question` stays model-facing, because it is the retrieval query and the model writes better
+ones. Only the string the *gate* reads moves server-side. The turn loop passes `user_text`
+— deliberately not the last transcript entry, which on a multi-round turn is the assistant's
+own tool-use block — and `bind()` injects it for the one tool that declares it. A model that
+tries to set `caller_text` has it dropped and its name recorded in `rejected_fields`, which
+is the single most interesting thing that could appear in that audit.
+
+The gate then reads both strings:
+
+```python
+if DATE_SENSITIVE.search(" ".join(filter(None, (caller_text, question)))):
+```
+
+Both, rather than `caller_text` alone, because the failure directions are not symmetric. A
+missed gate is a wrong answer about whether a customer is still in their returns window; a
+spurious one is a redundant question about a purchase date. And a caller that has not been
+updated keeps exactly the old behaviour instead of silently losing the gate.
+
+**Which is the limitation worth stating plainly: only the Connect path can populate this.**
+Over MCP the caller *is* somebody else's model and there is no separate customer utterance
+to bind, so `caller_text` arrives as `None` and the gate falls back to `question` — the
+pre-Phase-6 behaviour, hole included. That is a property of the transport, not an oversight,
+and it means the fix is complete for the shipped contact centre and partial for the MCP
+surface.
+
+## A third defect, found the way these are found
+
+The first retrieval of the morning, against an Aurora Serverless v2 cluster that had scaled
+to zero overnight, returned a `ValidationException` saying the DB instance *"is resuming
+after being auto-paused. Please wait a few seconds and try again."*
+
+`kb_hits` converted only `ResourceNotFoundException` into a typed error, so this propagated
+raw. In the eval that is a stack trace. In the Connect Lambda it is an unhandled exception on
+a live customer's first message of the day — and the first contact after any idle period is
+precisely when it fires. `kb/vectorstore.py` already anticipated the identical condition for
+`CreateKnowledgeBase`; its `warm()` exists for it. Retrieval was never given the equivalent.
+
+Now a bounded retry — two attempts, 1.5s apart — raising `VectorStoreResuming` if the cluster
+still is not ready. Bounded because `tools/probe_connect.py` holds the whole turn to an
+8-second budget, so waiting until Aurora is ready would trade a stack trace for a customer
+watching a spinner past the timeout. A separate type from `KnowledgeBaseUnavailable` because
+the operator response differs: this one means *wait*, that one means *run `make kb`*, and one
+type for both sends a human to inspect a build that is fine. The match is on the message
+substring, because a paused cluster and a malformed request arrive as the same error code —
+narrow on purpose, so a schema mistake keeps failing immediately instead of being retried
+twice and relabelled an infrastructure hiccup.
+
+## What is not closed
+
+**The eval numbers now predate the code.** `search_policy` returns a different shape on the
+`kb` arm than it did when the grid ran, so unlike the Phase 5 grader audit this cannot be
+re-graded from stored replies — the model would have seen different tool results. 216 turns
+in `evals/output/results.json` and every table in `docs/eval-results.md` describe the
+pre-Phase-6 tool layer. The minimum honest repair is a re-run of the
+`unanswerable_invents_a_policy` case, 12 turns, to show the corroboration gate kills the
+sonnet silence-as-negative failure, with a note that the other 204 predate the change. That
+re-run has not happened: the estate was torn down first, so it now requires rebuilding the
+knowledge base, and it is real Bedrock spend on a learning project that has been deliberately
+shut down. Stated rather than quietly left, because a published accuracy table that no longer
+describes the code is the kind of drift this project has spent five phases refusing to ship.
+
+**The recall cost of corroboration is unmeasured**, as above.
+
+**Phase 5's other three open items are untouched:** n=8 per cell is underpowered, the
+date-gate case has n=1, and the eval never exercised `narrow_by_verification` or the
+two-attempt cap.
+
+## Tests
+
+23 new tests, all offline, 259 passing in total. The ones carrying the argument rather than
+covering a line:
+
+- `test_neighbours_with_no_shared_term_are_not_an_answer` — the Phase 5 rental question,
+  verbatim, against a fake KB that returns a neighbour for everything.
+- `test_a_question_the_corpus_shares_terms_with_still_answers` — the same fake KB, the same
+  corpus, a different question, the opposite outcome. Together these prove the gate
+  discriminates rather than blanket-refusing, which a single test cannot.
+- `test_an_uncorroborated_neighbour_is_never_cited` — the half that reads as evidence.
+- `test_the_keyword_arm_is_not_asked_to_corroborate_itself` — enforced by making
+  `_corroborated` raise.
+- `test_a_paraphrase_cannot_route_around_the_gate` — the exact two strings from the smoke run.
+- `test_a_model_supplied_caller_text_is_dropped_not_honoured` — the hole reopened through an
+  argument.
+- `test_no_caller_text_is_indistinguishable_from_never_passing_one` — so the tool never grows
+  a third state for "bound, but empty".
+- `test_a_genuine_validation_error_is_not_retried` — the retry stays narrow.

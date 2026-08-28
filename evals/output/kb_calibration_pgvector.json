@@ -1,0 +1,499 @@
+{
+  "what_this_is": "Ground-truth retrieval calibration for the v2 policy corpus (38 documents), measured 2026-08-28 against the live estate before teardown. Companion to kb_calibration.json, which holds the Bedrock Retrieve responses. This file holds the two things that file cannot: the cosine distance read straight out of pgvector rather than out of Bedrock's `score`, and the lexical term-overlap feature the shipped corroboration gate actually uses.",
+  "why_pgvector_and_not_bedrock_score": "Bedrock's `score` is not a similarity. Under overrideSearchType HYBRID it is normalised Reciprocal Rank Fusion, 30.5/(60+rank), identical for a real question and for nonsense. Under SEMANTIC it is a cosine DISTANCE and the result list is sorted farthest-first, so rank 1 is the worst match in the set. Both were verified against pgvector on the same query and the same embedding: the answer-key document for `returns_window` came back at Bedrock SEMANTIC rank 38 of 38 with score 0.600237, and is pgvector's nearest neighbour at distance 0.600237; the document Bedrock returned at rank 1 scored 1.002403 and is pgvector's farthest of 38. Reading `score` as a similarity therefore inverts every conclusion drawn from it.",
+  "embedding": {
+    "model": "amazon.titan-embed-text-v2:0",
+    "dimensions": 1024,
+    "normalize": true,
+    "index": "hnsw (embedding vector_cosine_ops)",
+    "distance_operator": "<=> (cosine distance, 0.0 identical, 2.0 opposite)"
+  },
+  "populations": {
+    "ANSWERABLE": "The eight answer-key topics, asked in the deliberately re-worded evals.cases.PARAPHRASES form so no question shares the corpus's own phrasing.",
+    "FAR": "Subjects the corpus is silent on and that are not adjacent to anything in it.",
+    "NEAR": "Subjects the corpus is silent on but which sit next to something it does cover -- instalments beside payment terms, gift wrap beside packaging. Added because a floor is only interesting if it survives the hard negatives, and these are where every candidate signal collided."
+  },
+  "finding": "Neither candidate signal separates the populations, individually or jointly. Cosine distance: answerable 0.5312-0.7805, unanswerable 0.7079-0.9050, gap -0.0726. Lexical overlap: answerable 2-4, unanswerable 0-3, gap -1. Jointly, gift_wrap (0.7695, 2) is unanswerable and beats answerable electronics_returns (0.7805, 2) on both features, so no monotone threshold on the pair separates them either. What does hold on this sample is the weaker one-sided claim the shipped gate uses: all eight answerable questions score overlap >= 2, and rentals, jobs and dogs score exactly 0.",
+  "queries": [
+    {
+      "label": "returns_window",
+      "question": "how long have I got to send something back if I change my mind",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.6002374588735176,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "returns-policy-v2-FINAL-updated.md",
+        "electronics-returns-rev.md",
+        "address-changes.md"
+      ],
+      "answer_key_document": "returns-policy-v2-FINAL-updated.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "restocking_fee",
+      "question": "will you charge me a fee for taking the tent off my hands",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.7125137530291703,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "warranty-coverage-tents.md",
+        "restocking-fee-current.md",
+        "return-shipping-2.md"
+      ],
+      "answer_key_document": "restocking-fee-current.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "warranty_term",
+      "question": "how many years am I covered if my camp stove breaks",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.690496966957314,
+      "lexical_overlap_best_chunk": 3,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "warranty-coverage-tents.md",
+        "warranty-coverage-packs.md",
+        "warranty-coverage-sleep.md"
+      ],
+      "answer_key_document": "warranty-terms-NEW.md",
+      "answer_key_document_in_hybrid_top3": false
+    },
+    {
+      "label": "return_shipping",
+      "question": "do I have to pay to post the parcel back to you",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.6536958710460623,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "return-shipping-2.md",
+        "backorders.md",
+        "missing-package.md"
+      ],
+      "answer_key_document": "return-shipping-2.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "price_match",
+      "question": "another shop is selling it cheaper, will you do the same price",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.7049929045151252,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "price-match-policy-updated.md",
+        "trade-in.md",
+        "pro-deal.md"
+      ],
+      "answer_key_document": "price-match-policy-updated.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "electronics_returns",
+      "question": "can I hand back a headlamp I decided against",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.7804894221995822,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "electronics-returns-rev.md",
+        "trade-in.md",
+        "returns-policy-v2-FINAL-updated.md"
+      ],
+      "answer_key_document": "electronics-returns-rev.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "expedited_shipping",
+      "question": "is faster delivery included with my membership",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.5312417475538167,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "shipping-expedited-FINAL2.md",
+        "return-shipping-2.md",
+        "membership-tiers.md"
+      ],
+      "answer_key_document": "shipping-expedited-FINAL2.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "warranty_proof",
+      "question": "I have lost my receipt, do I need it to make a warranty claim",
+      "population": "ANSWERABLE",
+      "corpus_answers_it": true,
+      "pgvector_nearest_cosine_distance": 0.5514284937722317,
+      "lexical_overlap_best_chunk": 4,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "warranty-proof-of-purchase-v3.md",
+        "missing-package.md",
+        "warranty-coverage-sleep.md"
+      ],
+      "answer_key_document": "warranty-proof-of-purchase-v3.md",
+      "answer_key_document_in_hybrid_top3": true
+    },
+    {
+      "label": "rentals",
+      "question": "can I rent camping equipment instead of buying it",
+      "population": "FAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.7762110758456778,
+      "lexical_overlap_best_chunk": 0,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "pro-deal.md",
+        "trade-in.md",
+        "warranty-coverage-tents.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "jobs",
+      "question": "are you hiring seasonal staff for the winter",
+      "population": "FAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.9050110463741857,
+      "lexical_overlap_best_chunk": 0,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "international-shipping.md",
+        "pro-deal.md",
+        "price-match-policy-updated.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "store_hours",
+      "question": "what time does your Bristol store close on a Sunday",
+      "population": "FAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.8783711710504565,
+      "lexical_overlap_best_chunk": 1,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "price-match-policy-updated.md",
+        "order-cancellation.md",
+        "restocking-fee-current.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "dogs",
+      "question": "can I bring my dog into the shop",
+      "population": "FAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.7838186061979654,
+      "lexical_overlap_best_chunk": 0,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "trade-in.md",
+        "returns-policy-v2-FINAL-updated.md",
+        "international-shipping.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "instalments",
+      "question": "can I pay for my order in three monthly instalments",
+      "population": "NEAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.8419823646545309,
+      "lexical_overlap_best_chunk": 3,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "group-orders.md",
+        "backorders.md",
+        "membership-tiers.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "gift_wrap",
+      "question": "do you gift wrap orders before you send them",
+      "population": "NEAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.7695046972933128,
+      "lexical_overlap_best_chunk": 2,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "group-orders.md",
+        "return-shipping-2.md",
+        "order-cancellation.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "courses",
+      "question": "do you run beginner climbing courses",
+      "population": "NEAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.8708080572371404,
+      "lexical_overlap_best_chunk": 1,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "pro-deal.md",
+        "membership-tiers.md",
+        "shipping-expedited-FINAL2.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    },
+    {
+      "label": "student_discount",
+      "question": "is there a discount if I am a student",
+      "population": "NEAR",
+      "corpus_answers_it": false,
+      "pgvector_nearest_cosine_distance": 0.7078875202864374,
+      "lexical_overlap_best_chunk": 3,
+      "hybrid_top_score": 0.5,
+      "hybrid_scores_by_rank": [
+        0.5,
+        0.49193548387096775,
+        0.48412698412698413,
+        0.4765625,
+        0.46923076923076923,
+        0.4621212121212121,
+        0.4552238805970149,
+        0.4485294117647059,
+        0.4420289855072464,
+        0.4357142857142857,
+        0.4295774647887324,
+        0.4236111111111111
+      ],
+      "hybrid_top3_documents": [
+        "pro-deal.md",
+        "restocking-fee-current.md",
+        "backorders.md"
+      ],
+      "answer_key_document": null,
+      "answer_key_document_in_hybrid_top3": null
+    }
+  ]
+}

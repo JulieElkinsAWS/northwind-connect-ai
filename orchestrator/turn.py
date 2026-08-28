@@ -134,7 +134,9 @@ def _converse(model: str, system: str, messages: list[dict]) -> dict:
         raise
 
 
-def _run_tool(name: str, arguments: dict, session: Session) -> tuple[dict, str, str]:
+def _run_tool(
+    name: str, arguments: dict, session: Session, *, caller_text: str | None = None
+) -> tuple[dict, str, str]:
     """Return `(payload, status, decision)` for one tool use block.
 
     `status` is Converse's notion -- "success" or "error" -- and `decision` is the
@@ -156,7 +158,7 @@ def _run_tool(name: str, arguments: dict, session: Session) -> tuple[dict, str, 
                        error=gate.detail)
         return payload, "error", REFUSED_NO_IDENTITY
 
-    result = invoke(name, arguments, session)
+    result = invoke(name, arguments, session, caller_text=caller_text)
     session.record(
         name,
         ALLOWED,
@@ -233,7 +235,17 @@ def run_turn(
             use = block.get("toolUse")
             if not use:
                 continue
-            payload, status, decision = _run_tool(use["name"], use.get("input") or {}, session)
+            # `user_text` rather than the last message in `messages`: by this point the
+            # transcript has the assistant's tool-use turn appended, and on a
+            # multi-round turn the customer's words are several entries back. The
+            # gate's input must be what the customer actually said on this turn, not
+            # whatever happens to be last.
+            payload, status, decision = _run_tool(
+                use["name"],
+                use.get("input") or {},
+                session,
+                caller_text=user_text,
+            )
             calls.append({
                 "name": use["name"],
                 "decision": decision,
