@@ -46,10 +46,11 @@ Three further findings that only running the grid could produce:
   model id is a single environment variable, so a model swap would have thrown
   `ValidationException` on every customer turn. 144 of 216 turns failed on the first run
   and that is how it was found.
-- **A retriever that silently disarms a prompt rule.** Hybrid vector search has no
-  similarity floor, so the knowledge base practically never returns `NOT_FOUND` — and
-  the prompt's safety rule for unanswerable questions is conditioned on
-  `answerable: false`. Dead code.
+- **A retriever that silently disarms a prompt rule.** The knowledge base practically
+  never returns `NOT_FOUND`, and the prompt's safety rule for unanswerable questions is
+  conditioned on `answerable: false`. Dead code. Phase 6 then found the reason is worse
+  than a missing floor: the score a floor would test is
+  [a function of rank, not relevance](docs/retrieval-confidence.md).
 - **A grader that was wrong 26 times out of 216.** Every correction moved in the models'
   favour. The audit is written up in full, because an eval that is not audited is a
   random number generator with a methodology section.
@@ -90,6 +91,7 @@ Read in this order. Each one says what the phase found, not just what it built.
 | [`knowledge-base.md`](docs/knowledge-base.md) | 3.5 / 4a | Two knowledge bases, one per corpus |
 | [`connect.md`](docs/connect.md) | 4b | `StartChatContact` as the trust boundary |
 | [`eval-results.md`](docs/eval-results.md) | 5 | The 216 turns, the grader audit, the predictions scored |
+| [`retrieval-confidence.md`](docs/retrieval-confidence.md) | 6 | Why the fix Phase 5 recommended cannot be built |
 
 ---
 
@@ -227,12 +229,24 @@ against three real models on 2026-08-26. Every number in
 `make eval-report`, which calls no AWS API. Standing it back up is `make deploy` through
 `make kb`; the seed data is deterministic, so you get the same broken estate I did.
 
-Left undone, and honestly rather than quietly: a confidence floor in `search_policy` so
-the knowledge base can report `NOT_FOUND`, moving the effective-date gate off the
-model-supplied question, and Phase 4c (A2A). The first two are diagnosed in the Open
-items of the Phase 5 write-up, which is a better artifact than a rushed fix would have
-been — the floor needs a retrieval-score distribution to pick a threshold against, and
-picking one by guesswork would have been a change I could not defend.
+The last measurement taken before teardown was the most useful one.
+[`docs/retrieval-confidence.md`](docs/retrieval-confidence.md) is Phase 6: it went to
+check the retrieval-score distribution a confidence floor would be calibrated against,
+and **found that the fix Phase 5 recommended cannot be built.** HYBRID's score is
+`30.5/(60+rank)` — Reciprocal Rank Fusion, position and nothing else — so the top hit is
+exactly 0.5 for every query in both arms. SEMANTIC's score does vary, but the rental
+question the corpus is silent on scores *higher* than all eight questions it answers, and
+SEMANTIC surfaces the correct document in the top five for none of the eight. The arm
+that retrieves well gives no signal; the arm with a signal retrieves badly and points
+backwards.
+
+The Phase 5 recommendation is left standing in place with a pointer to the refutation,
+for the same reason the original grades stay in `results.json`: a project that quietly
+edits its wrong recommendations isn't showing its work.
+
+Still undone: replacing the floor with something that can work (a grounding check on the
+retrieved text is the leading candidate), moving the effective-date gate off the
+model-supplied question, and Phase 4c (A2A).
 
 ---
 

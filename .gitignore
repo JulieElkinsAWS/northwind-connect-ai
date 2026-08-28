@@ -42,3 +42,10 @@ evals/output/smoke.json
 # `make eval` next month measures different models. It is the evidence behind every
 # number in docs/eval-results.md, so deleting it would leave the claims unsourced.
 
+# `evals/output/kb_calibration.json` is committed for the same reason, and one stronger:
+# it was measured against two knowledge bases that no longer exist. It is the evidence
+# for docs/retrieval-confidence.md -- that HYBRID's score is 30.5/(60+rank) and that
+# SEMANTIC's anti-correlates with answerability -- and those two claims refute a
+# recommendation this project published. Nobody can re-run it without rebuilding the
+# estate, so the file is the only thing standing behind the refutation.
+

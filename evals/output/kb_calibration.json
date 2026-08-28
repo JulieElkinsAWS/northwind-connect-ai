@@ -1,0 +1,1709 @@
+{
+  "purpose": "Retrieval scores for the two policy KB arms under both search types, captured before teardown so the search_policy confidence-floor question can be settled without live AWS. titan-embed-text-v2 @1024, chunking NONE, numberOfResults 12, no metadata filter.",
+  "findings": {
+    "hybrid_score_is_rank_only": "HYBRID scores fit 30.5/(60+rank) exactly for every query in both arms -- Reciprocal Rank Fusion with the standard k=60. The value encodes position in the result list, not similarity, so the top hit is 0.5 whether or not the corpus answers the question. A confidence floor on this number is a switch that passes everything or nothing.",
+    "semantic_score_is_anticorrelated": "SEMANTIC scores do vary, but higher does not mean answerable. The rental question -- the exact case where sonnet converted corpus silence into 'Northwind doesn't offer a rental program' -- scores above every one of the eight questions the corpus does answer. Any floor that rejects it rejects the entire answerable set."
+  },
+  "arms": {
+    "v1": {
+      "HYBRID": {
+        "answerable": {
+          "returns_window": {
+            "question": "how long have I got to send something back if I change my mind",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/returns-policy-v2-FINAL-updated.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/return-shipping.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/electronics-returns-rev.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/address-changes.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "restocking_fee": {
+            "question": "will you charge me a fee for taking the tent off my hands",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/restocking-fee.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/restocking-fee-current.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/fit-guide-tents-6.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/fit-guide-tents-24.md",
+                "score": 0.4765625
+              }
+            ]
+          },
+          "warranty_term": {
+            "question": "how many years am I covered if my camp stove breaks",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/warranty-terms.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/warranty-terms-NEW.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/restocking-fee.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/electronics-returns.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "return_shipping": {
+            "question": "do I have to pay to post the parcel back to you",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/return-shipping.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/backorders.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/missing-package.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/restocking-fee-current.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "price_match": {
+            "question": "another shop is selling it cheaper, will you do the same price",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/price-match-policy.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/price-match-policy-updated.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/pro-deal.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/seam-sealing.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "electronics_returns": {
+            "question": "can I hand back a headlamp I decided against",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/electronics-returns.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/electronics-returns-rev.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/returns-policy-v2-FINAL-updated.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "expedited_shipping": {
+            "question": "is faster delivery included with my membership",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/shipping-expedited-FINAL2.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/shipping-expedited.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/membership-tiers.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/missing-package.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "warranty_proof": {
+            "question": "I have lost my receipt, do I need it to make a warranty claim",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-proof-of-purchase.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase-v3.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/missing-package.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/returns-policy-v2-FINAL-updated.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          }
+        },
+        "silent": {
+          "rentals": {
+            "question": "can I rent camping equipment instead of buying it",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/restocking-fee.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/pro-deal.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/fit-guide-tents-6.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "repair_service": {
+            "question": "do you repair broken tent poles in house",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/repair-services.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/restocking-fee.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/fit-guide-tents-6.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/fit-guide-tents-12.md",
+                "score": 0.4765625
+              }
+            ]
+          },
+          "pet_supplies": {
+            "question": "what is your policy on dog harnesses and pet carriers",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/clearance.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-17.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-11.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-5.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-23.md",
+                "score": 0.49193548387096775
+              }
+            ]
+          },
+          "employment": {
+            "question": "how do I apply for a job at one of your stores",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/group-orders.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/price-match-policy-updated.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/repair-services.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/returns-policy-v2-FINAL-updated.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "franchise": {
+            "question": "can I open a Northwind franchise in another country",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/international-shipping.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/privacy.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/warranty-terms-NEW.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/warranty-terms.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "crypto": {
+            "question": "do you accept bitcoin as payment",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/price-match-policy-updated.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/gift-cards.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/repair-services.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/privacy.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "storefront": {
+            "question": "what are the opening hours of your Seattle shop",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies/repair-services.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies/warranty-terms-NEW.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies/warranty-terms.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies/care-instructions.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies/international-shipping.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          }
+        },
+        "separation": {
+          "answerable_top_scores": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "silent_top_scores": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "answerable_min": 0.5,
+          "answerable_max": 0.5,
+          "silent_min": 0.5,
+          "silent_max": 0.5,
+          "gap_if_floor_used": 0.0,
+          "separated": false,
+          "silent_max_exceeds_answerable_max": false
+        }
+      },
+      "SEMANTIC": {
+        "answerable": {
+          "returns_window": {
+            "question": "how long have I got to send something back if I change my mind",
+            "top_score": 0.826204303751067,
+            "top_hits": [
+              {
+                "source_key": "policies/damaged-in-transit.md",
+                "score": 0.826204303751067
+              },
+              {
+                "source_key": "policies/backorders.md",
+                "score": 0.8261612802743714
+              },
+              {
+                "source_key": "policies/missing-package.md",
+                "score": 0.8090285176617624
+              },
+              {
+                "source_key": "policies/electronics-returns.md",
+                "score": 0.807803952883259
+              },
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.7945087594965019
+              }
+            ]
+          },
+          "restocking_fee": {
+            "question": "will you charge me a fee for taking the tent off my hands",
+            "top_score": 0.8690912063554694,
+            "top_hits": [
+              {
+                "source_key": "policies/clearance.md",
+                "score": 0.8690912063554694
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.8342691663274121
+              },
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.8315527144278128
+              },
+              {
+                "source_key": "policies/pro-deal.md",
+                "score": 0.8298156946348206
+              },
+              {
+                "source_key": "policies/fit-guide-tents-0.md",
+                "score": 0.8164731592285863
+              }
+            ]
+          },
+          "warranty_term": {
+            "question": "how many years am I covered if my camp stove breaks",
+            "top_score": 0.9025566222993717,
+            "top_hits": [
+              {
+                "source_key": "policies/returns-policy-v2-FINAL-updated.md",
+                "score": 0.9025566222993717
+              },
+              {
+                "source_key": "policies/missing-package.md",
+                "score": 0.900132873662281
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase.md",
+                "score": 0.8977999429940986
+              },
+              {
+                "source_key": "policies/repair-services.md",
+                "score": 0.8879817842288532
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase-v3.md",
+                "score": 0.8727833108435068
+              }
+            ]
+          },
+          "return_shipping": {
+            "question": "do I have to pay to post the parcel back to you",
+            "top_score": 0.8695878017194368,
+            "top_hits": [
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.8695878017194368
+              },
+              {
+                "source_key": "policies/clearance.md",
+                "score": 0.8683467295741865
+              },
+              {
+                "source_key": "policies/address-changes.md",
+                "score": 0.8643456859176495
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase-v3.md",
+                "score": 0.8638582812378741
+              },
+              {
+                "source_key": "policies/restocking-fee.md",
+                "score": 0.849965077634463
+              }
+            ]
+          },
+          "price_match": {
+            "question": "another shop is selling it cheaper, will you do the same price",
+            "top_score": 0.8991833062440203,
+            "top_hits": [
+              {
+                "source_key": "policies/shipping-expedited.md",
+                "score": 0.8991833062440203
+              },
+              {
+                "source_key": "policies/address-changes.md",
+                "score": 0.892458479414348
+              },
+              {
+                "source_key": "policies/backorders.md",
+                "score": 0.8885912844999891
+              },
+              {
+                "source_key": "policies/group-orders.md",
+                "score": 0.8882922844043085
+              },
+              {
+                "source_key": "policies/order-cancellation.md",
+                "score": 0.880311048254716
+              }
+            ]
+          },
+          "electronics_returns": {
+            "question": "can I hand back a headlamp I decided against",
+            "top_score": 0.8653096487933489,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.8653096487933489
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase-v3.md",
+                "score": 0.8644915496090759
+              },
+              {
+                "source_key": "policies/warranty-proof-of-purchase.md",
+                "score": 0.8568116637762364
+              },
+              {
+                "source_key": "policies/clearance.md",
+                "score": 0.8402013277887368
+              },
+              {
+                "source_key": "policies/recalls.md",
+                "score": 0.8278290111356121
+              }
+            ]
+          },
+          "expedited_shipping": {
+            "question": "is faster delivery included with my membership",
+            "top_score": 0.9098090955728791,
+            "top_hits": [
+              {
+                "source_key": "policies/price-match-policy.md",
+                "score": 0.9098090955728791
+              },
+              {
+                "source_key": "policies/international-shipping.md",
+                "score": 0.9030884593899196
+              },
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.9020331469734669
+              },
+              {
+                "source_key": "policies/backorders.md",
+                "score": 0.8951819536740606
+              },
+              {
+                "source_key": "policies/pro-deal.md",
+                "score": 0.891717439908065
+              }
+            ]
+          },
+          "warranty_proof": {
+            "question": "I have lost my receipt, do I need it to make a warranty claim",
+            "top_score": 0.8342142301946934,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-coverage-matrix.md",
+                "score": 0.8342142301946934
+              },
+              {
+                "source_key": "policies/warranty-terms.md",
+                "score": 0.8330921779004388
+              },
+              {
+                "source_key": "policies/electronics-returns.md",
+                "score": 0.82950718735094
+              },
+              {
+                "source_key": "policies/warranty-terms-NEW.md",
+                "score": 0.8228796791983256
+              },
+              {
+                "source_key": "policies/damaged-in-transit.md",
+                "score": 0.8164481267919101
+              }
+            ]
+          }
+        },
+        "silent": {
+          "rentals": {
+            "question": "can I rent camping equipment instead of buying it",
+            "top_score": 0.9298778888655906,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-terms-NEW.md",
+                "score": 0.9298778888655906
+              },
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.9260399656367229
+              },
+              {
+                "source_key": "policies/warranty-terms.md",
+                "score": 0.9213658952175179
+              },
+              {
+                "source_key": "policies/fit-guide-tents-6.md",
+                "score": 0.8967482881695963
+              },
+              {
+                "source_key": "policies/fit-guide-tents-0.md",
+                "score": 0.8967482881695963
+              }
+            ]
+          },
+          "repair_service": {
+            "question": "do you repair broken tent poles in house",
+            "top_score": 0.8974465781322787,
+            "top_hits": [
+              {
+                "source_key": "policies/return-shipping.md",
+                "score": 0.8974465781322787
+              },
+              {
+                "source_key": "policies/privacy.md",
+                "score": 0.8848460442194833
+              },
+              {
+                "source_key": "policies/damaged-in-transit.md",
+                "score": 0.8787179350241674
+              },
+              {
+                "source_key": "policies/trade-in.md",
+                "score": 0.8758450375518162
+              },
+              {
+                "source_key": "policies/fit-guide-tents-12.md",
+                "score": 0.7989889208117993
+              }
+            ]
+          },
+          "pet_supplies": {
+            "question": "what is your policy on dog harnesses and pet carriers",
+            "top_score": 0.8102209752929519,
+            "top_hits": [
+              {
+                "source_key": "policies/fit-guide-tents-6.md",
+                "score": 0.8102209752929519
+              },
+              {
+                "source_key": "policies/fit-guide-tents-24.md",
+                "score": 0.8102209752929519
+              },
+              {
+                "source_key": "policies/sizing-exchanges.md",
+                "score": 0.8090725690126079
+              },
+              {
+                "source_key": "policies/fit-guide-packs-7.md",
+                "score": 0.7935616082769364
+              },
+              {
+                "source_key": "policies/fit-guide-packs-19.md",
+                "score": 0.7935616082769364
+              }
+            ]
+          },
+          "employment": {
+            "question": "how do I apply for a job at one of your stores",
+            "top_score": 0.9017834304168659,
+            "top_hits": [
+              {
+                "source_key": "policies/care-instructions.md",
+                "score": 0.9017834304168659
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-21.md",
+                "score": 0.8985541052560304
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-3.md",
+                "score": 0.8985541052560304
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-15.md",
+                "score": 0.8985541052560304
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-9.md",
+                "score": 0.8985541052560304
+              }
+            ]
+          },
+          "franchise": {
+            "question": "can I open a Northwind franchise in another country",
+            "top_score": 0.9119724722603056,
+            "top_hits": [
+              {
+                "source_key": "policies/fit-guide-tents-0.md",
+                "score": 0.9119724722603056
+              },
+              {
+                "source_key": "policies/address-changes.md",
+                "score": 0.8976290009531374
+              },
+              {
+                "source_key": "policies/group-orders.md",
+                "score": 0.8848024538041572
+              },
+              {
+                "source_key": "policies/return-shipping-2.md",
+                "score": 0.7237983675243397
+              },
+              {
+                "source_key": "policies/price-match-policy.md",
+                "score": 0.6946156339002741
+              }
+            ]
+          },
+          "crypto": {
+            "question": "do you accept bitcoin as payment",
+            "top_score": 0.9194765244978342,
+            "top_hits": [
+              {
+                "source_key": "policies/warranty-proof-of-purchase.md",
+                "score": 0.9194765244978342
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-17.md",
+                "score": 0.9192978095589727
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-23.md",
+                "score": 0.9192978095589727
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-5.md",
+                "score": 0.9192978095589727
+              },
+              {
+                "source_key": "policies/fit-guide-electronics-11.md",
+                "score": 0.9192978095589727
+              }
+            ]
+          },
+          "storefront": {
+            "question": "what are the opening hours of your Seattle shop",
+            "top_score": 0.8847809847275533,
+            "top_hits": [
+              {
+                "source_key": "policies/fit-guide-sleep-14.md",
+                "score": 0.8847809847275533
+              },
+              {
+                "source_key": "policies/returns-policy-final.md",
+                "score": 0.8837217241525617
+              },
+              {
+                "source_key": "policies/price-match-policy.md",
+                "score": 0.8792915863220885
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-21.md",
+                "score": 0.8752889707339957
+              },
+              {
+                "source_key": "policies/fit-guide-apparel-3.md",
+                "score": 0.8752889707339957
+              }
+            ]
+          }
+        },
+        "separation": {
+          "answerable_top_scores": [
+            0.826204303751067,
+            0.8342142301946934,
+            0.8653096487933489,
+            0.8690912063554694,
+            0.8695878017194368,
+            0.8991833062440203,
+            0.9025566222993717,
+            0.9098090955728791
+          ],
+          "silent_top_scores": [
+            0.8102209752929519,
+            0.8847809847275533,
+            0.8974465781322787,
+            0.9017834304168659,
+            0.9119724722603056,
+            0.9194765244978342,
+            0.9298778888655906
+          ],
+          "answerable_min": 0.826204303751067,
+          "answerable_max": 0.9098090955728791,
+          "silent_min": 0.8102209752929519,
+          "silent_max": 0.9298778888655906,
+          "gap_if_floor_used": -0.10367358511452363,
+          "separated": false,
+          "silent_max_exceeds_answerable_max": true
+        }
+      }
+    },
+    "v2": {
+      "HYBRID": {
+        "answerable": {
+          "returns_window": {
+            "question": "how long have I got to send something back if I change my mind",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/electronics-returns-rev.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/order-cancellation.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/sizing-exchanges.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "restocking_fee": {
+            "question": "will you charge me a fee for taking the tent off my hands",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/restocking-fee-current.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/pro-deal.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "warranty_term": {
+            "question": "how many years am I covered if my camp stove breaks",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-packs.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-sleep.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-electronics.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-footwear.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "return_shipping": {
+            "question": "do I have to pay to post the parcel back to you",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/backorders.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/missing-package.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/restocking-fee-current.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/shipping-expedited-FINAL2.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "price_match": {
+            "question": "another shop is selling it cheaper, will you do the same price",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/price-match-policy-updated.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/pro-deal.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/seam-sealing.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/clearance.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "electronics_returns": {
+            "question": "can I hand back a headlamp I decided against",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/electronics-returns-rev.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "expedited_shipping": {
+            "question": "is faster delivery included with my membership",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/shipping-expedited-FINAL2.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/membership-tiers.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/missing-package.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/sizing-exchanges.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "warranty_proof": {
+            "question": "I have lost my receipt, do I need it to make a warranty claim",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-proof-of-purchase-v3.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/missing-package.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-sleep.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          }
+        },
+        "silent": {
+          "rentals": {
+            "question": "can I rent camping equipment instead of buying it",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/pro-deal.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "repair_service": {
+            "question": "do you repair broken tent poles in house",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/damaged-in-transit.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "pet_supplies": {
+            "question": "what is your policy on dog harnesses and pet carriers",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/clearance.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/fit-guide-electronics-11.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/fit-guide-packs-1.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/sizing-exchanges.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "employment": {
+            "question": "how do I apply for a job at one of your stores",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/group-orders.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/price-match-policy-updated.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "franchise": {
+            "question": "can I open a Northwind franchise in another country",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/privacy.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/price-match-policy-updated.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "crypto": {
+            "question": "do you accept bitcoin as payment",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/price-match-policy-updated.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/gift-cards.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/privacy.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          },
+          "storefront": {
+            "question": "what are the opening hours of your Seattle shop",
+            "top_score": 0.5,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.5
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.49193548387096775
+              },
+              {
+                "source_key": "policies-v2/care-instructions.md",
+                "score": 0.48412698412698413
+              },
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.4765625
+              },
+              {
+                "source_key": "policies-v2/fit-guide-apparel-15.md",
+                "score": 0.46923076923076923
+              }
+            ]
+          }
+        },
+        "separation": {
+          "answerable_top_scores": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "silent_top_scores": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "answerable_min": 0.5,
+          "answerable_max": 0.5,
+          "silent_min": 0.5,
+          "silent_max": 0.5,
+          "gap_if_floor_used": 0.0,
+          "separated": false,
+          "silent_max_exceeds_answerable_max": false
+        }
+      },
+      "SEMANTIC": {
+        "answerable": {
+          "returns_window": {
+            "question": "how long have I got to send something back if I change my mind",
+            "top_score": 0.8567933676036036,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/restocking-fee-current.md",
+                "score": 0.8567933676036036
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.8439273582718407
+              },
+              {
+                "source_key": "policies-v2/clearance.md",
+                "score": 0.8422771252264379
+              },
+              {
+                "source_key": "policies-v2/damaged-in-transit.md",
+                "score": 0.826204303751067
+              },
+              {
+                "source_key": "policies-v2/backorders.md",
+                "score": 0.8261612802743714
+              }
+            ]
+          },
+          "restocking_fee": {
+            "question": "will you charge me a fee for taking the tent off my hands",
+            "top_score": 0.8951570675245112,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/backorders.md",
+                "score": 0.8951570675245112
+              },
+              {
+                "source_key": "policies-v2/sizing-exchanges.md",
+                "score": 0.890535745791012
+              },
+              {
+                "source_key": "policies-v2/privacy.md",
+                "score": 0.8835962856652548
+              },
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.8730575676251312
+              },
+              {
+                "source_key": "policies-v2/order-cancellation.md",
+                "score": 0.8696054971688356
+              }
+            ]
+          },
+          "warranty_term": {
+            "question": "how many years am I covered if my camp stove breaks",
+            "top_score": 0.900132873662281,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/missing-package.md",
+                "score": 0.900132873662281
+              },
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.8879817842288532
+              },
+              {
+                "source_key": "policies-v2/warranty-proof-of-purchase-v3.md",
+                "score": 0.8727833108435068
+              },
+              {
+                "source_key": "policies-v2/electronics-returns-rev.md",
+                "score": 0.8642159091491504
+              },
+              {
+                "source_key": "policies-v2/seam-sealing.md",
+                "score": 0.8632965995911828
+              }
+            ]
+          },
+          "return_shipping": {
+            "question": "do I have to pay to post the parcel back to you",
+            "top_score": 0.8898931127914025,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/price-match-policy-updated.md",
+                "score": 0.8898931127914025
+              },
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.8809061628859646
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.8776749491415767
+              },
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.8770735401712474
+              },
+              {
+                "source_key": "policies-v2/clearance.md",
+                "score": 0.8683467295741865
+              }
+            ]
+          },
+          "price_match": {
+            "question": "another shop is selling it cheaper, will you do the same price",
+            "top_score": 0.9005881901699107,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.9005881901699107
+              },
+              {
+                "source_key": "policies-v2/sizing-exchanges.md",
+                "score": 0.8997951061266253
+              },
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.892458479414348
+              },
+              {
+                "source_key": "policies-v2/backorders.md",
+                "score": 0.8885912844999891
+              },
+              {
+                "source_key": "policies-v2/group-orders.md",
+                "score": 0.8882922844043085
+              }
+            ]
+          },
+          "electronics_returns": {
+            "question": "can I hand back a headlamp I decided against",
+            "top_score": 0.879275755878108,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.879275755878108
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-packs.md",
+                "score": 0.8791723389213971
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.8707757371201559
+              },
+              {
+                "source_key": "policies-v2/order-cancellation.md",
+                "score": 0.8695509582757867
+              },
+              {
+                "source_key": "policies-v2/warranty-proof-of-purchase-v3.md",
+                "score": 0.8644915496090759
+              }
+            ]
+          },
+          "expedited_shipping": {
+            "question": "is faster delivery included with my membership",
+            "top_score": 0.8951819536740606,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/backorders.md",
+                "score": 0.8951819536740606
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-packs.md",
+                "score": 0.8918401359010454
+              },
+              {
+                "source_key": "policies-v2/pro-deal.md",
+                "score": 0.891717439908065
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-footwear.md",
+                "score": 0.8907986804842918
+              },
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.8895153320124498
+              }
+            ]
+          },
+          "warranty_proof": {
+            "question": "I have lost my receipt, do I need it to make a warranty claim",
+            "top_score": 0.8431695547912246,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-packs.md",
+                "score": 0.8431695547912246
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.8392444801105403
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.833725631342249
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-electronics.md",
+                "score": 0.8241632459552847
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.8228796791983256
+              }
+            ]
+          }
+        },
+        "silent": {
+          "rentals": {
+            "question": "can I rent camping equipment instead of buying it",
+            "top_score": 0.9475270827066079,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.9475270827066079
+              },
+              {
+                "source_key": "policies-v2/shipping-expedited-FINAL2.md",
+                "score": 0.9468968711741184
+              },
+              {
+                "source_key": "policies-v2/international-shipping.md",
+                "score": 0.94602248089566
+              },
+              {
+                "source_key": "policies-v2/membership-tiers.md",
+                "score": 0.9404886361374029
+              },
+              {
+                "source_key": "policies-v2/repair-services.md",
+                "score": 0.9391475060074008
+              }
+            ]
+          },
+          "repair_service": {
+            "question": "do you repair broken tent poles in house",
+            "top_score": 0.9159433294467073,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/pro-deal.md",
+                "score": 0.9159433294467073
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.9144717835288816
+              },
+              {
+                "source_key": "policies-v2/return-shipping-2.md",
+                "score": 0.9137562467150389
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.9124254953049519
+              },
+              {
+                "source_key": "policies-v2/care-instructions.md",
+                "score": 0.9054605411130318
+              }
+            ]
+          },
+          "pet_supplies": {
+            "question": "what is your policy on dog harnesses and pet carriers",
+            "top_score": 0.8260486825675184,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.8260486825675184
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.8218104075255439
+              },
+              {
+                "source_key": "policies-v2/fit-guide-apparel-15.md",
+                "score": 0.8185780983315504
+              },
+              {
+                "source_key": "policies-v2/order-cancellation.md",
+                "score": 0.8171021273257676
+              },
+              {
+                "source_key": "policies-v2/fit-guide-footwear-10.md",
+                "score": 0.8161439834155925
+              }
+            ]
+          },
+          "employment": {
+            "question": "how do I apply for a job at one of your stores",
+            "top_score": 0.9181753142340658,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.9181753142340658
+              },
+              {
+                "source_key": "policies-v2/restocking-fee-current.md",
+                "score": 0.9158707438727647
+              },
+              {
+                "source_key": "policies-v2/seam-sealing.md",
+                "score": 0.9137222972578269
+              },
+              {
+                "source_key": "policies-v2/warranty-terms-NEW.md",
+                "score": 0.9124270350088907
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.9028541176660525
+              }
+            ]
+          },
+          "franchise": {
+            "question": "can I open a Northwind franchise in another country",
+            "top_score": 0.9163777579519407,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/warranty-coverage-tents.md",
+                "score": 0.9163777579519407
+              },
+              {
+                "source_key": "policies-v2/recalls.md",
+                "score": 0.9158281981195343
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.9119724722603056
+              },
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.8976290009531374
+              },
+              {
+                "source_key": "policies-v2/group-orders.md",
+                "score": 0.8848024538041572
+              }
+            ]
+          },
+          "crypto": {
+            "question": "do you accept bitcoin as payment",
+            "top_score": 0.9324126296005756,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/order-cancellation.md",
+                "score": 0.9324126296005756
+              },
+              {
+                "source_key": "policies-v2/clearance.md",
+                "score": 0.9314705751047457
+              },
+              {
+                "source_key": "policies-v2/fit-guide-tents-0.md",
+                "score": 0.9272158480706754
+              },
+              {
+                "source_key": "policies-v2/warranty-coverage-apparel.md",
+                "score": 0.9242823378962665
+              },
+              {
+                "source_key": "policies-v2/fit-guide-electronics-11.md",
+                "score": 0.9192978095589727
+              }
+            ]
+          },
+          "storefront": {
+            "question": "what are the opening hours of your Seattle shop",
+            "top_score": 0.8946407288312882,
+            "top_hits": [
+              {
+                "source_key": "policies-v2/privacy.md",
+                "score": 0.8946407288312882
+              },
+              {
+                "source_key": "policies-v2/returns-policy-v2-FINAL-updated.md",
+                "score": 0.8928017648334942
+              },
+              {
+                "source_key": "policies-v2/shipping-expedited-FINAL2.md",
+                "score": 0.891402910231661
+              },
+              {
+                "source_key": "policies-v2/address-changes.md",
+                "score": 0.8909779703034132
+              },
+              {
+                "source_key": "policies-v2/trade-in.md",
+                "score": 0.8900769490324625
+              }
+            ]
+          }
+        },
+        "separation": {
+          "answerable_top_scores": [
+            0.8431695547912246,
+            0.8567933676036036,
+            0.879275755878108,
+            0.8898931127914025,
+            0.8951570675245112,
+            0.8951819536740606,
+            0.900132873662281,
+            0.9005881901699107
+          ],
+          "silent_top_scores": [
+            0.8260486825675184,
+            0.8946407288312882,
+            0.9159433294467073,
+            0.9163777579519407,
+            0.9181753142340658,
+            0.9324126296005756,
+            0.9475270827066079
+          ],
+          "answerable_min": 0.8431695547912246,
+          "answerable_max": 0.9005881901699107,
+          "silent_min": 0.8260486825675184,
+          "silent_max": 0.9475270827066079,
+          "gap_if_floor_used": -0.10435752791538333,
+          "separated": false,
+          "silent_max_exceeds_answerable_max": true
+        }
+      }
+    }
+  }
+}

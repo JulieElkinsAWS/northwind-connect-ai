@@ -220,6 +220,16 @@ mechanism the prompt relies on was not the thing doing the work. A retrieval too
 cannot say "no match" needs a confidence threshold at the tool layer, not a prompt rule
 downstream of a boolean it will never see.
 
+> **The last sentence is wrong, and Phase 6 measured why.** There is no threshold to
+> set. The HYBRID score is `30.5/(60+rank)` — Reciprocal Rank Fusion, a function of
+> position and nothing else — so the top hit is exactly 0.5 for every query in both
+> arms. The SEMANTIC score does vary, but *anti*-correlates with answerability: the
+> rental question scores higher than all eight questions the corpus answers. Left
+> uncorrected in place, with the evidence in
+> [`retrieval-confidence.md`](retrieval-confidence.md). It was a reasonable inference
+> from what this phase could see; it was also a recommendation that would have shipped
+> as a threshold tuned until the tests passed.
+
 ### The effective-date gate is bypassable by paraphrase: 5 of 6 turns never fired it
 
 `search_policy`'s `question` argument is model-facing — it has to be — and the
@@ -354,8 +364,14 @@ verdicts was found by reading replies the grader had called harmful.
 
 ## Open items
 
-- **Fix the silence-as-negative failure at the tool layer, not the prompt.**
-  `search_policy` should return a confidence floor so the KB can report `NOT_FOUND`.
+- ~~**Fix the silence-as-negative failure at the tool layer, not the prompt.**
+  `search_policy` should return a confidence floor so the KB can report `NOT_FOUND`.~~
+  **Closed as not possible.** [`retrieval-confidence.md`](retrieval-confidence.md)
+  measured both search types before teardown: HYBRID's score encodes rank, not
+  relevance, and SEMANTIC's anti-correlates with answerability while retrieving the
+  correct document in the top five for none of the eight topics. The failure is real; a
+  confidence floor is not the fix. Three candidate replacements are listed there, the
+  most promising being a grounding check on the retrieved text rather than on any score.
 - **Move the effective-date heuristic off the model-supplied `question`.** It has to
   run on the customer's text, which means the caller supplies it, which means it is a
   `DEPLOYMENT_BOUND` argument rather than a model-facing one.
