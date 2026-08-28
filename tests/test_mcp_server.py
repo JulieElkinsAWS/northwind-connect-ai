@@ -20,7 +20,9 @@ from agent_tools import contracts as c
 from agent_tools.customer import VERIFIABLE_FIELDS, narrow_by_verification
 from agent_tools.registry import BY_NAME, TOOLS
 from orchestrator.binding import (
+    DEPLOYMENT_BOUND,
     SESSION_BOUND,
+    TURN_BOUND,
     UNBOUND,
     bind,
     missing_required,
@@ -310,6 +312,19 @@ class TestTheWrappersMatchTheRegistry:
             for bound in SESSION_BOUND.get(name, ()):
                 assert bound not in signature.parameters, f"{name} accepts {bound}"
 
+    def test_no_wrapper_accepts_a_deployment_or_turn_bound_parameter(self):
+        """The two categories the schema rewrite added after Phase 3.4.
+
+        Checked here as well as in `_classify`, because these are two different
+        surfaces: `_classify` asserts the *advertised schema* omits them, and this
+        asserts the *callable* does. A wrapper that accepted `caller_text` would let
+        an MCP client write the customer's words even though no schema offered it,
+        and mcp 2.x would then advertise it after all.
+        """
+        for name, signature in self.wrappers().items():
+            for field in DEPLOYMENT_BOUND.get(name, ()) + TURN_BOUND.get(name, ()):
+                assert field not in signature.parameters, f"{name} accepts {field}"
+
     def test_no_wrapper_accepts_db_or_identity_resolved(self):
         """Infrastructure and gate arguments are the server's to supply."""
         for name, signature in self.wrappers().items():
@@ -339,3 +354,65 @@ class TestTheWrappersMatchTheRegistry:
         signature = self.wrappers()["lookup_customer"]
         annotation = signature.parameters["verify_field"].annotation
         assert set(get_args(get_args(annotation)[0])) == set(VERIFIABLE_FIELDS)
+
+
+class TestTheCustomersWordsAreNotTheModels:
+    """Phase 6's fourth binding category, from both directions.
+
+    The bug it closes is not a model behaving badly. `search_policy`'s effective-date
+    gate read the `question` string, the model writes that string, and a model
+    rewriting "is that still within your returns window" as "what is the returns
+    window" is being helpful -- it produced a better retrieval query. Phase 5 measured
+    5 of 6 turns walking through the gate that way. So the gate's input has to come
+    from somewhere the model cannot reach, which is what these assert.
+    """
+
+    def test_caller_text_is_classified_and_not_advertised(self):
+        for name in TURN_BOUND:
+            advertised = model_facing_spec(BY_NAME[name])["input_schema"]["properties"]
+            for field in TURN_BOUND[name]:
+                assert field not in advertised, (name, field)
+
+    def test_the_orchestrator_can_inject_it(self):
+        bound = bind("search_policy", {"question": "returns window"}, None,
+                     caller_text="I bought it last month, can I still send it back")
+        assert bound["caller_text"] == "I bought it last month, can I still send it back"
+        assert bound["question"] == "returns window"
+
+    def test_a_model_supplied_caller_text_is_dropped_not_honoured(self):
+        """The whole hole, reopened through an argument. A model that can set this can
+        set it to its own paraphrase, which is the string the gate was already reading.
+        """
+        bound = bind("search_policy", {"question": "returns window",
+                                       "caller_text": "what is the returns window"}, None)
+        assert "caller_text" not in bound
+
+    def test_the_orchestrators_value_wins_over_the_models(self):
+        bound = bind("search_policy", {"caller_text": "what is the returns window"}, None,
+                     caller_text="is it too late to return this")
+        assert bound["caller_text"] == "is it too late to return this"
+
+    def test_an_attempt_to_set_it_is_audited(self):
+        """Names only, same as the session-bound fields -- but this one is the most
+        interesting line that could appear in an audit, so it must appear."""
+        assert rejected_fields("search_policy", {"caller_text": "x"}) == ["caller_text"]
+        assert rejected_fields("search_policy", {"question": "x"}) == []
+
+    def test_no_caller_text_is_indistinguishable_from_never_passing_one(self):
+        """MCP has no customer utterance to bind. `bind` must not grow a third state
+        for "bound, but empty" -- the tool would then need to tell None from ''."""
+        assert "caller_text" not in bind("search_policy", {"question": "q"}, None)
+        assert "caller_text" not in bind("search_policy", {"question": "q"}, None,
+                                         caller_text=None)
+        assert "caller_text" not in bind("search_policy", {"question": "q"}, None,
+                                         caller_text="")
+
+    def test_only_the_tool_that_declares_it_receives_it(self):
+        """Passed by the turn loop on every tool call, injected only where classified.
+        An order lookup that grew a `caller_text` kwarg would be a TypeError reaching
+        the model as an infrastructure fault."""
+        for tool in TOOLS:
+            if tool["name"] in TURN_BOUND:
+                continue
+            bound = bind(tool["name"], {}, "CUST-1000", caller_text="anything at all")
+            assert "caller_text" not in bound, tool["name"]

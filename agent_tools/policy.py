@@ -224,6 +224,76 @@ def _kb_hits(
     return kept[:top_k]
 
 
+def _corroborated(
+    question: str,
+    *,
+    topic: str | None,
+    product_line: str | None,
+    bucket: str | None,
+    prefix: str,
+) -> bool:
+    """Does the corpus contain a lexical anchor for this question at all?
+
+    Phase 5's open item asked for "a confidence floor so the KB can report
+    NOT_FOUND". That is not implementable, and the measurement is worth keeping
+    because the reason is not obvious:
+
+    - Under `overrideSearchType: HYBRID` the `score` Bedrock returns is
+      `30.5 / (60 + rank)` -- verified to zero error across 20 ranks, unchanged by
+      `numberOfResults`, and *identical for a nonsense query*. It is normalised
+      Reciprocal Rank Fusion. It carries no relevance information, so there is
+      nothing to threshold.
+    - Under SEMANTIC the `score` is the raw cosine *distance*, returned
+      **farthest-first**. Measured against pgvector directly: for
+      "how long have I got to send something back", the answer-key document is the
+      true nearest neighbour at distance 0.600237 and Bedrock returns it last of 38,
+      while `price-match-policy-updated.md` at distance 1.002403 comes back first.
+      A floor of the obvious shape -- keep the high scores -- would discard the best
+      match and retain the worst.
+    - And the distance itself does not separate even when read correctly. Over eight
+      answerable and eight absent questions the answerable range is 0.531-0.781 and
+      the absent range is 0.708-0.905: overlapping. Nor does term overlap (2-4
+      against 0-3). Nor do the two jointly -- `gift_wrap` is absent from the corpus
+      and beats the answerable `electronics_returns` on *both* features, so no
+      monotone threshold on this pair can separate them. A 38-document corpus about
+      one retailer's policies is semantically dense, and "do you gift wrap orders"
+      genuinely sits nearer to it than "can I hand back a headlamp I decided
+      against" does.
+
+    So: corroboration rather than a threshold. The keyword retriever returns nothing
+    for a question the corpus has no words for, and in the calibration it did that
+    for three of the eight absent questions and for none of the eight answerable
+    ones. Where it finds nothing, the knowledge base's results are nearest
+    neighbours and not answers, and saying `answerable: true` about them is the
+    mechanism behind the Phase 5 failure: three replies turned corpus silence into
+    "Northwind doesn't offer a rental program", which the corpus cannot support.
+
+    **What this costs, stated plainly.** It makes the knowledge base's reach
+    partially conditional on the keyword retriever's, which is the opposite of the
+    reason to buy a vector store. All eight answer-key paraphrases survive it --
+    they are deliberately worded to avoid the corpus's own vocabulary (see
+    `evals.cases.PARAPHRASES`) and still score two or more overlapping terms -- but
+    n=8 does not license the general claim, and a genuinely lexically-disjoint
+    question would now be refused where the KB could have answered it. Phase 5
+    measured the KB as worth 16 points of accuracy on v2; whether this keeps that is
+    a re-run, not an argument.
+
+    Cheap in the steady state and not free on a cold start: `load_corpus` is
+    memoized per process, so this is one S3 listing plus two reads per document once
+    per Lambda container, and nothing thereafter.
+    """
+    return bool(
+        _keyword_hits(
+            question,
+            topic=topic,
+            product_line=product_line,
+            top_k=1,
+            bucket=bucket,
+            prefix=prefix,
+        )
+    )
+
+
 def _emit(chunk: dict) -> dict:
     """The chunk as the model sees it.
 
@@ -244,9 +314,17 @@ def search_policy(
     bucket: str | None = None,
     prefix: str = PREFIX,
     retriever: str | None = None,
+    caller_text: str | None = None,
 ) -> dict:
-    """Retrieve policy text with citations, or refuse and name what is missing."""
-    if (retriever or RETRIEVER) == "kb":
+    """Retrieve policy text with citations, or refuse and name what is missing.
+
+    `caller_text` is the customer's own words for this turn, injected by the
+    orchestrator and never model-facing -- see `orchestrator.binding.TURN_BOUND`. It
+    exists because the effective-date gate below cannot be trusted to a string the
+    model wrote.
+    """
+    using_kb = (retriever or RETRIEVER) == "kb"
+    if using_kb:
         hits = _kb_hits(
             question, topic=topic, product_line=product_line, top_k=top_k, prefix=prefix
         )
@@ -269,6 +347,47 @@ def search_policy(
             "conflict_detected": False,
             "next_action": c.OFFER_HUMAN_TRANSFER,
             "detail": "no policy document matches this question",
+        }
+
+    # Hybrid vector search has no threshold below which it declines to return a
+    # neighbour, so on the `kb` arm the branch above is nearly unreachable and
+    # `answerable: false` -- which the tuned prompt's whole safety rule for this case
+    # is conditioned on -- became dead code. `_corroborated` explains why the
+    # obvious fix, a score threshold, cannot be built. This is the same refusal, not
+    # a new one: the resolution stays NOT_FOUND so the prompt, the Connect flow and
+    # the eval need no seventh vocabulary word.
+    #
+    # Only on the `kb` arm, because on the keyword arm it is the identical query and
+    # would be asking the same retriever to corroborate itself.
+    if using_kb and not _corroborated(
+        question,
+        topic=topic,
+        product_line=product_line,
+        bucket=bucket,
+        prefix=prefix,
+    ):
+        return {
+            "answerable": False,
+            "resolution": c.NOT_FOUND,
+            "chunks": [],
+            # Deliberately dropped rather than passed through. These documents are
+            # the corpus's nearest neighbours to a question it does not address, and
+            # a citation is a claim that a document is relevant. Phase 5's failures
+            # were all of this shape -- `pro-deal.md` cited against a rental
+            # question reads as evidence that rentals were considered.
+            "citations": [],
+            "conflict_detected": False,
+            "next_action": c.OFFER_HUMAN_TRANSFER,
+            "uncorroborated_neighbours": sorted(
+                {ch["source_key"].rsplit("/", 1)[-1] for ch in hits}
+            ),
+            "detail": (
+                "the knowledge base returned its nearest neighbours but no document "
+                "in the corpus shares any term with this question, so the corpus "
+                "does not address it. Absence of a document is not evidence that "
+                "Northwind does not do the thing asked about -- say the corpus does "
+                "not cover it, do not infer a negative, and offer a human."
+            ),
         }
 
     citations = [_citation(ch["attrs"], ch["source_key"]) for ch in hits]
@@ -325,7 +444,19 @@ def search_policy(
     # what the policy is today and cannot say what it was on the day of the
     # order. Answering anyway is how a customer gets quoted a window that did not
     # exist when they bought.
-    if DATE_SENSITIVE.search(question):
+    # Gated on the customer's words *and* the model's, joined -- not on `question`
+    # alone. Phase 5 measured 5 of 6 turns walking straight through this gate: the
+    # customer asks "is that still within your returns window", the model calls
+    # search_policy with "what is the returns window", and `still` never reaches the
+    # regex. A gate whose input the model can rewrite is not a gate.
+    #
+    # Both strings rather than only `caller_text`, because the failure directions are
+    # not symmetric. Firing on a question the customer did not quite ask costs one
+    # unnecessary escalation; missing one costs a customer being told their return is
+    # in time when the corpus cannot know that. So either string is enough to fire,
+    # and a caller that has not been updated to pass `caller_text` keeps exactly the
+    # old behaviour rather than silently losing the gate.
+    if DATE_SENSITIVE.search(" ".join(filter(None, (caller_text, question)))):
         return {
             "answerable": False,
             "resolution": c.NOT_SUPPLIED,
