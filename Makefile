@@ -113,9 +113,34 @@ cost: ## Month-to-date spend for this account. Lags 24-48h -- see the comment ab
 	  --query 'reverse(sort_by(ResultsByTime[0].Groups[?to_number(Metrics.UnblendedCost.Amount) > `0`], &to_number(Metrics.UnblendedCost.Amount)))[].{Service:Keys[0],USD:Metrics.UnblendedCost.Amount}' \
 	  --output table 2>/dev/null || echo "Cost Explorer not enabled or no data yet"
 
-teardown: ## Delete all AWS resources. S3 must be emptied first.
-	-aws s3 rm s3://$$(aws cloudformation describe-stacks --stack-name $(STACK) \
-	  --query "Stacks[0].Outputs[?OutputKey=='PolicyBucket'].OutputValue" --output text) --recursive
+# Run `make kb-teardown` BEFORE this. The pgvector tables live inside the Aurora
+# cluster, so deleting the stack first orphans both knowledge bases with no vector
+# store left to clean up.
+#
+# `aws s3 rm --recursive` was not enough and that is why this target is now eight lines
+# instead of one. The policy bucket is versioned, so `rm` removes current versions and
+# leaves every noncurrent version and delete marker in place. The bucket is then still
+# not empty, S3 answers the stack's delete with a 409, and the stack lands in
+# DELETE_FAILED -- at the *last* resource, after Aurora and all six tables are already
+# gone. So the expensive things are destroyed, the cheap one survives, and the stack is
+# in a state that needs manual repair. Found exactly that way: 212 noncurrent versions
+# and 136 delete markers left standing.
+teardown: ## Delete all AWS resources. Purges S3 object versions first.
+	@BUCKET=$$(aws cloudformation describe-stacks --stack-name $(STACK) \
+	  --query "Stacks[0].Outputs[?OutputKey=='PolicyBucket'].OutputValue" --output text); \
+	if [ -n "$$BUCKET" ] && [ "$$BUCKET" != "None" ]; then \
+	  echo "emptying $$BUCKET, versions and delete markers included"; \
+	  for KEY in Versions DeleteMarkers; do \
+	    while :; do \
+	      PAYLOAD=$$(aws s3api list-object-versions --bucket "$$BUCKET" --max-items 500 \
+	        --query "{Objects: $$KEY[].{Key:Key,VersionId:VersionId}}" --output json); \
+	      N=$$(printf '%s' "$$PAYLOAD" | python3 -c "import json,sys; print(len(json.load(sys.stdin).get('Objects') or []))"); \
+	      [ "$$N" -eq 0 ] && break; \
+	      aws s3api delete-objects --bucket "$$BUCKET" --delete "$$PAYLOAD" >/dev/null; \
+	      echo "  removed $$N $$KEY"; \
+	    done; \
+	  done; \
+	fi
 	aws cloudformation delete-stack --stack-name $(STACK)
 	aws cloudformation wait stack-delete-complete --stack-name $(STACK)
 	@echo "torn down"

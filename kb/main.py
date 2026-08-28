@@ -19,6 +19,7 @@ from kb import iam, vectorstore
 from kb.arms import (
     ARMS,
     CHUNKING_STRATEGY,
+    DB_SECRET_NAME,
     DIMENSIONS,
     EMBEDDING_MODEL_ID,
     IAM_ROLE_NAME,
@@ -31,6 +32,8 @@ from load.dataapi import DataAPI
 ENV_KB_PATH = Path(".env.kb")
 POLL_SECONDS = 10
 POLL_LIMIT = 90  # 15 minutes; 98 documents of ~250 bytes takes well under one
+DELETE_POLL_SECONDS = 5
+DELETE_POLL_LIMIT = 60  # 5 minutes; both arms deleted in well under one
 
 
 def _agent():
@@ -227,6 +230,73 @@ def main() -> int:
     return 0 if ok else 1
 
 
+def wait_deleted(kb_id: str) -> bool:
+    """Block until the knowledge base is really gone. True if it is, False if it failed.
+
+    `delete_knowledge_base` returns the moment the request is accepted, and the actual
+    work happens afterwards: Bedrock connects to the vector store to remove its own
+    chunks, using the service role. So everything the deletion depends on has to still
+    exist while this poll runs -- which is the whole reason it exists.
+    """
+    client = _agent()
+    for _ in range(DELETE_POLL_LIMIT):
+        try:
+            kb = client.get_knowledge_base(knowledgeBaseId=kb_id)["knowledgeBase"]
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                return True
+            raise
+        if kb["status"] == "DELETE_UNSUCCESSFUL":
+            print(f"    DELETE_UNSUCCESSFUL: {kb.get('failureReasons')}")
+            return False
+        time.sleep(DELETE_POLL_SECONDS)
+    print(f"    timed out after {DELETE_POLL_LIMIT * DELETE_POLL_SECONDS}s")
+    return False
+
+
+def retain_and_delete(kb_id: str) -> bool:
+    """Second attempt, for a knowledge base whose vector store it can no longer reach.
+
+    This is the escape hatch named in Bedrock's own failure message: set the data
+    source's `dataDeletionPolicy` to RETAIN so it stops trying to delete vectors, then
+    remove the data source and the knowledge base. `ensure_data_source` deliberately
+    creates them as DELETE -- retaining vectors from a live data source would leave an
+    arm measuring a corpus that no longer exists -- so RETAIN is only ever set here, on
+    the way out, when there is no vector store left for the policy to protect.
+    """
+    client = _agent()
+    for summary in client.list_data_sources(knowledgeBaseId=kb_id).get(
+        "dataSourceSummaries", []
+    ):
+        ds_id = summary["dataSourceId"]
+        detail = client.get_data_source(knowledgeBaseId=kb_id, dataSourceId=ds_id)[
+            "dataSource"
+        ]
+        # update_data_source is a full replace, not a patch: echo the existing
+        # configuration back with only dataDeletionPolicy changed.
+        kwargs = {
+            "knowledgeBaseId": kb_id,
+            "dataSourceId": ds_id,
+            "name": detail["name"],
+            "dataSourceConfiguration": detail["dataSourceConfiguration"],
+            "dataDeletionPolicy": "RETAIN",
+        }
+        for optional in (
+            "description",
+            "serverSideEncryptionConfiguration",
+            "vectorIngestionConfiguration",
+        ):
+            if optional in detail:
+                kwargs[optional] = detail[optional]
+        client.update_data_source(**kwargs)
+        client.delete_data_source(knowledgeBaseId=kb_id, dataSourceId=ds_id)
+        print(f"    data source {ds_id}: RETAIN, then deleted")
+
+    time.sleep(DELETE_POLL_SECONDS)  # the data source delete is asynchronous too
+    client.delete_knowledge_base(knowledgeBaseId=kb_id)
+    return wait_deleted(kb_id)
+
+
 def teardown() -> int:
     """`make kb-teardown`. The knowledge bases are not in the CloudFormation stack.
 
@@ -234,16 +304,39 @@ def teardown() -> int:
     nothing while idle -- the vectors live in the Aurora cluster the stack owns --
     but an orphaned knowledge base pointing at a deleted cluster is a confusing
     thing to find later, so it gets its own target rather than a note in a README.
+
+    The order below is load-bearing, and an earlier version of this function got it
+    wrong. It fired both `delete_knowledge_base` calls without waiting, then dropped the
+    pgvector tables and deleted the service role -- removing, within about two seconds,
+    the two things Bedrock needs in order to finish deleting. Both arms landed in
+    DELETE_UNSUCCESSFUL and had to be cleared by hand, after the Aurora cluster they
+    pointed at was already gone. So: wait for each knowledge base to actually disappear
+    first, and only then take away what it was using.
     """
     load_dotenv()
     client = _agent()
+    stranded: list[str] = []
     for arm in ARMS:
         kb = find_knowledge_base(arm.kb_name)
         if kb is None:
             print(f"  {arm.kb_name}: absent")
             continue
-        client.delete_knowledge_base(knowledgeBaseId=kb["knowledgeBaseId"])
-        print(f"  {arm.kb_name}: deleting {kb['knowledgeBaseId']}")
+        kb_id = kb["knowledgeBaseId"]
+        print(f"  {arm.kb_name}: deleting {kb_id}")
+        client.delete_knowledge_base(knowledgeBaseId=kb_id)
+        if wait_deleted(kb_id) or retain_and_delete(kb_id):
+            print(f"  {arm.kb_name}: gone")
+        else:
+            stranded.append(f"{arm.kb_name} ({kb_id})")
+
+    if stranded:
+        # Stop here rather than press on. Dropping the tables now is what created this
+        # state in the first place, and it would make the remaining cleanup harder, not
+        # easier: a knowledge base can still be deleted while its vector store exists.
+        print(f"\nstill undeleted: {', '.join(stranded)}")
+        print("leaving the vector tables and the service role in place so a re-run can")
+        print("finish the job. Deleting them now is what strands a knowledge base.")
+        return 1
 
     db = DataAPI()
     for arm in ARMS:
@@ -258,6 +351,19 @@ def teardown() -> int:
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "NoSuchEntity":
             raise
+
+    # The secret `vectorstore.build` created for Bedrock's database user. Left behind it
+    # bills $0.40/month forever, which is small enough to go unnoticed and is exactly why
+    # it went unnoticed. `--force-delete-without-recovery` because the default 30-day
+    # recovery window keeps charging for a secret nobody intends to recover.
+    sm = aws.client("secretsmanager")
+    try:
+        sm.delete_secret(SecretId=DB_SECRET_NAME, ForceDeleteWithoutRecovery=True)
+        print(f"  deleted secret {DB_SECRET_NAME}")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ResourceNotFoundException":
+            raise
+
     ENV_KB_PATH.unlink(missing_ok=True)
     return 0
 
