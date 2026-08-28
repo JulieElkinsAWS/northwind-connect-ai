@@ -278,9 +278,22 @@ def _corroborated(
     measured the KB as worth 16 points of accuracy on v2; whether this keeps that is
     a re-run, not an argument.
 
-    Cheap in the steady state and not free on a cold start: `load_corpus` is
-    memoized per process, so this is one S3 listing plus two reads per document once
-    per Lambda container, and nothing thereafter.
+    **What it costs on a cold start, with the number rather than an adjective.**
+    Before this, `load_corpus` was reachable only from `_keyword_hits`; `_kb_hits`
+    never touched S3. So the `kb` arm now pays for the corpus on its first policy
+    question in a container: one paginated `list_objects_v2`, then **one sequential
+    `get_object` per object** (see the loop in `load_corpus`, which has no
+    concurrency). v2 is 38 documents each with a `.metadata.json` sidecar, so that is
+    ~77 round trips before the tool answers, inside `docs/connect.md`'s 8-second
+    block ceiling -- and on a cold container it lands on the same turn that may also
+    be paying for an Aurora resume. Memoized per process, so it is one turn per
+    container and free thereafter.
+
+    That is not "not free", it is two orders of magnitude more calls than that phrase
+    suggests, and it is **unmeasured**: the estate was torn down before anyone timed
+    it. If it turns out to matter the fix is not to drop the check but to make the
+    load concurrent, or to ship the corpus in the deployment package -- it is 38 small
+    markdown files that change when a policy changes, not per-request data.
     """
     return bool(
         _keyword_hits(

@@ -224,15 +224,32 @@ a live customer's first message of the day — and the first contact after any i
 precisely when it fires. `kb/vectorstore.py` already anticipated the identical condition for
 `CreateKnowledgeBase`; its `warm()` exists for it. Retrieval was never given the equivalent.
 
-Now a bounded retry — two attempts, 1.5s apart — raising `VectorStoreResuming` if the cluster
-still is not ready. Bounded because `tools/probe_connect.py` holds the whole turn to an
-8-second budget, so waiting until Aurora is ready would trade a stack trace for a customer
-watching a spinner past the timeout. A separate type from `KnowledgeBaseUnavailable` because
-the operator response differs: this one means *wait*, that one means *run `make kb`*, and one
-type for both sends a human to inspect a build that is fine. The match is on the message
-substring, because a paused cluster and a malformed request arrive as the same error code —
-narrow on purpose, so a schema mistake keeps failing immediately instead of being retried
-twice and relabelled an infrastructure hiccup.
+Now classified and raised as `VectorStoreResuming`. A separate type from
+`KnowledgeBaseUnavailable` because the operator response differs: this one means *wait*, that
+one means *run `make kb`*, and one type for both sends a human to inspect a build that is
+fine. The match is on the message substring, because a paused cluster and a malformed request
+arrive as the same error code — narrow on purpose, so a schema mistake keeps failing
+immediately instead of being relabelled an infrastructure hiccup.
+
+**And raised on the first attempt, with no in-process wait — which is the second thing this
+defect taught, and it cost a rewrite.** The first version retried twice, 1.5 seconds apart.
+That is the instinct, and it is wrong twice over. This repository had already measured how
+long the event takes: `load/dataapi.py` budgets **12 attempts at 5 seconds** for the identical
+resume on the identical cluster, and that 60 seconds was calibrated by watching it happen. A
+1.5-second wait converts a failure into a success only when the cluster was already nearly
+ready. Meanwhile a synchronous Connect flow Lambda has **8 seconds for the whole turn**
+(`docs/connect.md`, section 6), shared with a Converse call and possibly a second tool round —
+so what the wait reliably buys is a timeout, which Connect retries anyway, after the customer
+has waited the full budget for nothing.
+
+What actually spans a resume window is one layer up, and it was already built: Connect retries
+a failing invocation **up to three times**, and `orchestrator.store.replayable` with
+`RETRY_WINDOW_SECONDS = 30` makes those retries idempotent instead of four charged answers to
+one customer message. That ladder is worth roughly thirty seconds of wall clock, which is the
+right order of magnitude. The tool's job is to fail fast and legibly so the ladder gets its
+turns. The general lesson is narrower than "don't retry": a retry budget has to be sized
+against the *duration of the event*, and when the event's duration is already recorded
+elsewhere in your own repository, guessing at it is a choice.
 
 ## What is not closed
 
@@ -250,13 +267,27 @@ describes the code is the kind of drift this project has spent five phases refus
 
 **The recall cost of corroboration is unmeasured**, as above.
 
+**So is the cold-start latency corroboration adds to the `kb` arm, and the call count is
+larger than it sounds.** Before Phase 6, `load_corpus` was reachable only from
+`_keyword_hits`; the `kb` arm never touched S3 at all. The corroboration check calls
+`_keyword_hits`, so now it does. `load_corpus` does one paginated `list_objects_v2` and then
+**one sequential `get_object` per object** — the loop has no concurrency — and v2 is 38
+documents each with a `.metadata.json` sidecar, so the first policy question in a fresh
+container pays roughly **77 round trips** before the tool answers, inside the same 8-second
+block ceiling. On a cold container that lands on the same turn that may also be paying for an
+Aurora resume, which is the compounding case. It is memoized per process, so it is one turn
+per container and free thereafter, and nobody ever timed it: the estate was torn down first.
+If it does bite, the fix is not to drop the check — it is to load concurrently, or to ship the
+corpus in the deployment package, since these are 38 small markdown files that change when a
+policy changes rather than per-request data.
+
 **Phase 5's other three open items are untouched:** n=8 per cell is underpowered, the
 date-gate case has n=1, and the eval never exercised `narrow_by_verification` or the
 two-attempt cap.
 
 ## Tests
 
-23 new tests, all offline, 259 passing in total. The ones carrying the argument rather than
+24 new tests, all offline, 260 passing in total. The ones carrying the argument rather than
 covering a line:
 
 - `test_neighbours_with_no_shared_term_are_not_an_answer` — the Phase 5 rental question,
@@ -272,4 +303,9 @@ covering a line:
   argument.
 - `test_no_caller_text_is_indistinguishable_from_never_passing_one` — so the tool never grows
   a third state for "bound, but empty".
-- `test_a_genuine_validation_error_is_not_retried` — the retry stays narrow.
+- `test_a_genuine_validation_error_is_not_retried` — the message match stays narrow, so a
+  schema mistake is not relabelled as infrastructure.
+- `test_it_does_not_spend_the_turn_budget_waiting` — the fail-fast decision as an assertion
+  instead of a comment. The fake is handed four consecutive resume errors and the test demands
+  exactly one call, and `time.sleep` is monkeypatched to *raise* rather than to no-op, so
+  reintroducing a wait fails the suite instead of passing quietly.
