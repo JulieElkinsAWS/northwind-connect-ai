@@ -11,13 +11,14 @@ the one call in this module, and every test here is about which exception type c
 out the other side.
 """
 
+import time
+
 import pytest
 from botocore.exceptions import ClientError
 
 from agent_tools import kb_retriever
 from agent_tools.kb_retriever import (
     RESUMING,
-    RESUME_ATTEMPTS,
     KnowledgeBaseUnavailable,
     VectorStoreResuming,
     kb_hits,
@@ -41,9 +42,11 @@ def client_error(code: str, message: str) -> ClientError:
 class FakeRuntime:
     """Raises `errors[n]` on call n, then returns an empty result set.
 
-    A list rather than a single exception, so a test can say "fail once, then
-    succeed" -- which is the case the retry exists for and the one a single-shot
-    fake cannot express.
+    A list rather than a single exception, and it keeps counting past the end, because
+    what most of these tests assert is the *number* of calls. Handing it four errors
+    and expecting one call is how "there is no retry" gets stated as an assertion
+    rather than a comment: a single-shot fake could not tell a second attempt that
+    failed from one that never happened.
     """
 
     def __init__(self, errors: list[ClientError | None]):
@@ -67,8 +70,18 @@ def kb_configured(monkeypatch):
 
 def install(monkeypatch, runtime: FakeRuntime) -> FakeRuntime:
     monkeypatch.setattr(kb_retriever.aws, "client", lambda service: runtime)
-    monkeypatch.setattr(kb_retriever.time, "sleep", lambda seconds: None)
+    # `time.sleep` is made to explode rather than stubbed out. This module must not
+    # sleep at all, and a stub would let a reintroduced wait pass silently -- see
+    # `test_it_does_not_spend_the_turn_budget_waiting`.
+    monkeypatch.setattr(time, "sleep", _no_sleeping)
     return runtime
+
+
+def _no_sleeping(seconds):
+    raise AssertionError(
+        f"kb_hits slept for {seconds}s. An 8-second Connect block cannot wait out an "
+        "Aurora resume, so a wait here only buys a slower failure."
+    )
 
 
 class TestAPausedClusterIsTransientNotAFault:
@@ -77,24 +90,44 @@ class TestAPausedClusterIsTransientNotAFault:
     idle period is exactly when this fires, and before Phase 6 it propagated raw.
     """
 
-    def test_a_resuming_cluster_is_retried_and_succeeds(self, monkeypatch, kb_configured):
+    def test_a_resuming_cluster_raises_the_typed_error_on_the_first_attempt(
+        self, monkeypatch, kb_configured
+    ):
         runtime = install(monkeypatch, FakeRuntime([
             client_error("ValidationException", RESUMING_MESSAGE),
-            None,
         ]))
-        assert kb_hits("returns window", prefix=PREFIX) == []
-        assert runtime.calls == 2
+        with pytest.raises(VectorStoreResuming):
+            kb_hits("returns window", prefix=PREFIX)
+        assert runtime.calls == 1
 
-    def test_a_cluster_that_never_wakes_raises_the_typed_error(self, monkeypatch, kb_configured):
-        """Bounded, and the bound matters: `probe_connect` holds the whole turn to an
-        8-second budget, so waiting until Aurora is ready would trade a stack trace
-        for a customer watching a spinner past the timeout."""
+    def test_it_does_not_spend_the_turn_budget_waiting(self, monkeypatch, kb_configured):
+        """The design decision, asserted rather than left in a comment.
+
+        The instinctive fix -- sleep briefly and try again -- is wrong twice over. A
+        resume takes tens of seconds (`load/dataapi.py` budgets 12 attempts at 5s for
+        the same event on the same cluster), so a short wait rarely converts a failure
+        into a success; and a synchronous Connect Lambda has 8 seconds for the whole
+        turn, so what the wait reliably does is push it into a timeout that Connect
+        then retries anyway. Connect's three retries plus `replayable()` are what span
+        the resume window. This asserts nobody quietly re-adds the sleep: the retrieve
+        call is made exactly once and `time.sleep` is never reached.
+        """
         runtime = install(monkeypatch, FakeRuntime(
-            [client_error("ValidationException", RESUMING_MESSAGE)] * (RESUME_ATTEMPTS + 2)
+            [client_error("ValidationException", RESUMING_MESSAGE)] * 4
         ))
         with pytest.raises(VectorStoreResuming):
             kb_hits("returns window", prefix=PREFIX)
-        assert runtime.calls == RESUME_ATTEMPTS
+        assert runtime.calls == 1
+
+    def test_the_error_says_the_turn_should_be_retried(self, monkeypatch, kb_configured):
+        """The caller above this decides whether to retry, so it has to be told that
+        retrying is the right response rather than left to infer it from a type."""
+        install(monkeypatch, FakeRuntime([
+            client_error("ValidationException", RESUMING_MESSAGE),
+        ]))
+        with pytest.raises(VectorStoreResuming) as raised:
+            kb_hits("returns window", prefix=PREFIX)
+        assert "retried" in str(raised.value)
 
     def test_it_is_not_the_same_type_as_an_unbuilt_knowledge_base(self):
         """The operator response differs -- wait, versus run `make kb`. One type for

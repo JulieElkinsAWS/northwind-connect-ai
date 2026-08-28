@@ -22,7 +22,6 @@ metadata dictionary; the tool wants `{source_key, section, text, attrs}` with
 """
 
 import os
-import time
 
 from botocore.exceptions import ClientError
 
@@ -47,8 +46,6 @@ BEDROCK_KEYS = ("x-amz-bedrock-kb-",)
 # The substring RdsData puts in a ValidationException when the cluster is waking.
 # A literal because there is nothing structured to match on.
 RESUMING = "is resuming after being auto-paused"
-RESUME_ATTEMPTS = 2
-RESUME_BACKOFF_SECONDS = 1.5
 
 
 class VectorStoreResuming(RuntimeError):
@@ -68,10 +65,30 @@ class VectorStoreResuming(RuntimeError):
     already anticipated the same condition for `CreateKnowledgeBase` -- `warm()` exists
     for it -- and retrieval was simply never given the equivalent.
 
+    **Raised immediately. There is deliberately no in-process retry, and that is the
+    whole design.** The first version of this waited 1.5 seconds and tried once more,
+    which is the instinct and is wrong twice over. A resume takes tens of seconds --
+    `load/dataapi.py` budgets 12 attempts at 5 seconds for the identical event on the
+    identical cluster, and that 60 seconds was calibrated by watching it happen -- so a
+    1.5-second wait converts a failure into a success only in the narrow case where the
+    cluster was already almost ready. And a synchronous Connect flow Lambda gets 8
+    seconds total (`docs/connect.md`, section 6), so the wait is spent from a budget
+    that also has to cover a Converse call and possibly a second tool round. Pushing
+    the turn into a timeout is strictly worse than failing fast, because Connect
+    retries a timeout too and the customer waited the full 8 seconds to get nothing.
+
+    What actually spans a resume window is one layer up: Connect retries a failing
+    invocation **up to three times**, and `orchestrator.store.replayable` with
+    `RETRY_WINDOW_SECONDS = 30` makes those retries idempotent rather than four
+    charged answers to one customer message. That ladder is worth roughly thirty
+    seconds of wall clock, which is the right order of magnitude for a resume. This
+    exception's job is to fail fast and legibly so that ladder gets its turns -- not to
+    absorb the outage itself.
+
     Distinct from `KnowledgeBaseUnavailable` because the operator response differs.
     That one means the deployment is unfinished and someone must run `make kb`. This
-    means wait. Returning the same type for both would send a human to look at a
-    build that is fine.
+    means wait, and the waiting happens above this function. Returning the same type
+    for both would send a human to look at a build that is fine.
     """
 
 
@@ -155,41 +172,31 @@ def kb_hits(
         configuration["vectorSearchConfiguration"]["filter"] = metadata_filter
 
     kb_id = knowledge_base_id(prefix)
-    # Bounded, and the bound is the reason rather than a default. `probe_connect`
-    # times the whole turn against an 8-second budget, so a retry that waits until
-    # Aurora is ready would trade a stack trace for a customer watching a spinner
-    # past the timeout. Two short attempts cover the common case -- the cluster is
-    # usually accepting connections within a couple of seconds -- and anything
-    # slower is reported as what it is instead of absorbed.
-    for attempt in range(RESUME_ATTEMPTS):
-        try:
-            response = client.retrieve(
-                knowledgeBaseId=kb_id,
-                retrievalQuery={"text": question},
-                retrievalConfiguration=configuration,
-            )
-            break
-        except ClientError as exc:
-            error = exc.response["Error"]
-            if error["Code"] == "ResourceNotFoundException":
-                raise KnowledgeBaseUnavailable(str(exc)) from exc
-            # Matched on the message because the API gives no other handle: a paused
-            # cluster and a genuinely malformed request arrive as the same
-            # `ValidationException`. Narrow rather than broad -- a schema mistake must
-            # keep failing immediately and loudly instead of being retried twice and
-            # relabelled as an infrastructure hiccup.
-            if error["Code"] == "ValidationException" and RESUMING in error.get(
-                "Message", ""
-            ):
-                if attempt == RESUME_ATTEMPTS - 1:
-                    raise VectorStoreResuming(
-                        "the vector store's Aurora cluster was auto-paused and did "
-                        f"not finish resuming within {RESUME_ATTEMPTS} attempts; "
-                        "retry the turn"
-                    ) from exc
-                time.sleep(RESUME_BACKOFF_SECONDS)
-                continue
-            raise
+    # No retry, and no sleep. See `VectorStoreResuming`: an 8-second block cannot wait
+    # out a resume that takes tens of seconds, so the only thing an in-process wait
+    # buys is a slower failure. Classify and raise; Connect's retry ladder and
+    # `replayable()` are what cover the window.
+    try:
+        response = client.retrieve(
+            knowledgeBaseId=kb_id,
+            retrievalQuery={"text": question},
+            retrievalConfiguration=configuration,
+        )
+    except ClientError as exc:
+        error = exc.response["Error"]
+        if error["Code"] == "ResourceNotFoundException":
+            raise KnowledgeBaseUnavailable(str(exc)) from exc
+        # Matched on the message because the API gives no other handle: a paused
+        # cluster and a genuinely malformed request arrive as the same
+        # `ValidationException`. Narrow rather than broad -- a schema mistake must keep
+        # failing as itself instead of being relabelled an infrastructure hiccup and
+        # then retried by Connect three more times.
+        if error["Code"] == "ValidationException" and RESUMING in error.get("Message", ""):
+            raise VectorStoreResuming(
+                "the vector store's Aurora cluster is resuming from auto-pause; "
+                "this turn cannot be served and should be retried"
+            ) from exc
+        raise
 
     hits: list[dict] = []
     for result in response.get("retrievalResults", []):
