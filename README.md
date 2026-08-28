@@ -73,7 +73,7 @@ connect/       Contact centre: instance, Lex bot, contact flow, three Lambdas
 lambdas/       The three handlers: chat_start, agent_turn, lex_transcribe
 evals/         The 24-cell grid, the marker-based grader, the report
 tools/         Probes — one per layer, each driving the real thing, not a mock
-tests/         236 unit tests, no AWS calls
+tests/         263 unit tests, no AWS calls
 docs/          One write-up per phase — read these
 ```
 
@@ -93,6 +93,10 @@ Read in this order. Each one says what the phase found, not just what it built.
 | [`connect.md`](docs/connect.md) | 4b | `StartChatContact` as the trust boundary |
 | [`eval-results.md`](docs/eval-results.md) | 5 | The 216 turns, the grader audit, the predictions scored |
 | [`retrieval-confidence.md`](docs/retrieval-confidence.md) | 6 | Why the fix Phase 5 recommended cannot be built |
+| [`tool-layer-gates.md`](docs/tool-layer-gates.md) | 6 | What replaced the floor: a lexical corroboration gate |
+
+One more that is a design and not a write-up, labelled as such in its own first line:
+[`a2a-design.md`](docs/a2a-design.md) — Phase 4c, argued before any of it is built.
 
 ---
 
@@ -139,7 +143,7 @@ account you don't mind creating billable resources in.
 
 ```bash
 make help          # every target, with what it does
-make test          # 236 unit tests, no AWS calls, no credentials needed
+make test          # 263 unit tests, no AWS calls, no credentials needed
 ```
 
 The tests are the honest entry point — they run offline and cover the normalizers, the
@@ -210,10 +214,24 @@ industry test card, a never-valid SSN, and fake phone numbers and addresses. Not
 this repository describes a real person. The tooling that scans for PII reports the
 *pattern and the count*, never the matched value.
 
-**Known gaps, carried openly.** No tests yet for `kb/`, `connect/instance.py` or the
-retriever; the eval's n=8 per cell is underpowered for the model axis; and two of the
-eight graded topics report their wrong-answer rate as a lower bound because the grader
-forgives hedged wrong answers. Phase 4c (A2A) is not built yet.
+**Known gaps, carried openly.** No tests yet for `kb/` or `connect/instance.py`; the
+eval's n=8 per cell is underpowered for the model axis; and two of the eight graded
+topics report their wrong-answer rate as a lower bound because the grader forgives hedged
+wrong answers. Phase 4c (A2A) is designed but not built — see
+[`docs/a2a-design.md`](docs/a2a-design.md), which is explicit that it reports no
+measurements.
+
+Two more that are easy to miss because they are about code that only runs at the end.
+**The Phase 5 accuracy tables describe a tool layer Phase 6 replaced** — scoped at the
+top of [`docs/eval-results.md`](docs/eval-results.md). The 12-turn re-run that would
+repair them has now been run into
+[`evals/output/results-recheck.json`](evals/output/results-recheck.json), but it is not
+written up: that file's 12 turns are a record, not yet a finding, and the scope note in
+`docs/eval-results.md` still reads as though the re-run never happened. And **the
+teardown fix has never run against a live
+estate**: the three defects it corrects were found by a teardown that failed, and by the
+time the fix was written the estate was already gone. So the code you would rely on to
+stop paying is the least exercised code here.
 
 ---
 
@@ -224,7 +242,7 @@ be built and understood, not to be operated, and leaving an Aurora cluster and t
 knowledge bases running to prove they once existed is not a good reason to pay for them.
 
 So nothing here is live. What survives is the part that was worth keeping: the code, the
-nine write-ups, and `evals/output/results.json` — the verbatim replies from 216 turns
+eleven write-ups, and `evals/output/results.json` — the verbatim replies from 216 turns
 against three real models on 2026-08-26. Every number in
 [`docs/eval-results.md`](docs/eval-results.md) is reproducible from that file with
 `make eval-report`, which calls no AWS API. Standing it back up is `make deploy` through

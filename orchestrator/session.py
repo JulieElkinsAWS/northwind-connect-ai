@@ -24,6 +24,28 @@ from load.dataapi import DataAPI
 # and not enough to search.
 MAX_VERIFY_ATTEMPTS = 2
 
+# What the two attempts are counted against, which is a property of the transport and
+# not of this number. A per-session cap is exactly as strong as the transport's ability
+# to stop the caller minting a fresh session.
+#
+# Over Connect it holds. `orchestrator/store.py` persists `verify_attempts` under a
+# `contact_id` Connect asserts, and `lambdas/chat_start` is the only thing in the
+# account permitted to call `StartChatContact` -- so turn two inherits turn one's count
+# and a caller cannot start over.
+#
+# Over MCP stdio it does not, and this is the first place in the repo that says so. The
+# session lives in memory for the life of a process the *client* spawns, so restarting
+# the server zeroes the counter. That is the same observation as `from_env` reading
+# `NORTHWIND_CONTACT_ANI` from an environment the client also supplies: stdio is a lab
+# transport, `from_env` is labelled "the local stdio equivalent of a Connect contact"
+# rather than an authenticated one, and the bypass costs nothing while the client is
+# the person running the lab.
+#
+# It stops being free on the first transport where the caller is remote, untrusted and
+# owns session creation -- see section 6 of `docs/a2a-design.md`. The fix there is not
+# a smaller number; it is keying the count on something the caller does not mint, which
+# rules out A2A's caller-supplied `contextId`.
+
 ALLOWED = "allowed"
 REFUSED_NO_IDENTITY = "refused_no_identity"
 REFUSED_UNKNOWN_TOOL = "refused_unknown_tool"
