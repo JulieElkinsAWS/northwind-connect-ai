@@ -4,6 +4,13 @@ __pycache__/
 .env
 .DS_Store
 
+# Claude Code's local state, including git worktrees under .claude/worktrees/.
+# Those worktrees are full checkouts, and a session working in one copies .env,
+# .env.kb and .env.connect into it so `uv run` can reach AWS. Today the nested
+# checkout's own copy of this file is what keeps those out of a commit, which is
+# one `git add -A` away from being an accident. Ignore the whole directory instead.
+.claude/
+
 # Bulk records are deterministic — regenerate with `make seed`.
 seed/output/customers.json
 seed/output/orders.json
