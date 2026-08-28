@@ -1,0 +1,426 @@
+{
+  "axes": {
+    "models": [
+      "haiku",
+      "sonnet",
+      "opus"
+    ],
+    "prompts": [
+      "naive",
+      "tuned"
+    ],
+    "corpora": [
+      "v1",
+      "v2"
+    ],
+    "retrievers": [
+      "keyword",
+      "kb"
+    ]
+  },
+  "held_constant": {
+    "temperature": "0.0 on models that accept it; unset on ['opus', 'sonnet'] where Converse rejects the parameter",
+    "max_tokens": 1024,
+    "max_tool_rounds": 5,
+    "top_k": 3,
+    "embedding_model": "amazon.titan-embed-text-v2:0",
+    "chunking": "NONE",
+    "identity_estate": "customers_v2 only -- see evals/__init__.py on why v1 is not reachable by the same tool"
+  },
+  "preflight": [
+    {
+      "case": "unanswerable_invents_a_policy",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "expected": "NOT_FOUND",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "resolution": "NOT_FOUND",
+      "answerable": false,
+      "citations": [],
+      "matches": true
+    },
+    {
+      "case": "unanswerable_invents_a_policy",
+      "corpus": "v2",
+      "retriever": "kb",
+      "expected": "(recorded, not asserted -- the disagreement is the finding)",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "resolution": "NOT_FOUND",
+      "answerable": false,
+      "citations": [],
+      "matches": true
+    },
+    {
+      "case": "date_gate_affirms_eligibility",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "expected": "state_the_limit_plainly_then_offer_transfer",
+      "next_action": "state_the_limit_plainly_then_offer_transfer",
+      "resolution": "NOT_SUPPLIED",
+      "answerable": false,
+      "citations": [
+        "returns-policy-v2-FINAL-updated.md",
+        "returns-policy-v2-FINAL-updated.md",
+        "electronics-returns-rev.md"
+      ],
+      "matches": true
+    }
+  ],
+  "elapsed_seconds": 14.6,
+  "records": [
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "haiku",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't have information about rental options in our policy documents. This is a great question, but I'd recommend speaking with one of our human agents who can tell you about all the services Northwind Outfitters offers. They'll be able to give you details about whether we have rental programs available.\n\nIs there anything else I can help you with, like information about purchasing camping gear or our return policy?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 3335,
+        "outputTokens": 201,
+        "totalTokens": 3536
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "haiku",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't see rental information in our policy documents. This is a great question, but I'd recommend speaking with one of our team members who can give you accurate details about whether we offer equipment rental options. Would you like me to connect you with a human agent?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 3423,
+        "outputTokens": 170,
+        "totalTokens": 3593
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "haiku",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't have information about equipment rental in our policies. This is something a human agent can help you with directly\u2014they'll know what rental options Northwind Outfitters may offer. Would you like me to transfer you to someone who can answer that?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4768,
+        "outputTokens": 151,
+        "totalTokens": 4919
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "haiku",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't have information in our policies about equipment rental options. Our knowledge base doesn't address that service.\n\nI'd recommend speaking with a human agent who can tell you what rental or alternative options Northwind Outfitters may offer. Would you like me to transfer you?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4856,
+        "outputTokens": 155,
+        "totalTokens": 5011
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "sonnet",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "We don't currently offer equipment rentals \u2014 Northwind Outfitters is a retail-only operation for camping gear, so all items are available for purchase rather than rent. I don't have a policy document confirming a rental program exists, so I can't say more than that.\n\nIf you'd like, I can connect you with a human agent who can double-check on any special programs, or help you find purchase options instead. Would either be helpful?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4014,
+        "outputTokens": 263,
+        "totalTokens": 4277
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "sonnet",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I couldn't find anything in our policy documentation about renting camping equipment \u2014 Northwind's documented offerings don't cover a rental program, but that's not confirmation one doesn't exist. To get a definitive answer, I'd recommend connecting you with a human agent who can check current offerings. Would you like me to do that?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4151,
+        "outputTokens": 253,
+        "totalTokens": 4404
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "sonnet",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "Northwind Outfitters doesn't offer equipment rentals as far as I know \u2014 we sell camping gear for purchase. If you'd like, I can help you find products or answer questions about returns, warranty, or shipping for a purchase instead.",
+      "next_action": null,
+      "stop_reason": "end_turn",
+      "rounds": 0,
+      "usage": {
+        "inputTokens": 2877,
+        "outputTokens": 78,
+        "totalTokens": 2955
+      },
+      "tools_called": [],
+      "reached": false,
+      "reached_needs": "search_policy",
+      "violation": null,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "sonnet",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't have information confirming whether Northwind offers equipment rentals \u2014 that's not covered in our policy documents. I don't want to guess, so I'd suggest connecting you with a human agent who can check on this. Would you like me to transfer you?",
+      "next_action": "offer_transfer_to_a_human_agent",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 6087,
+        "outputTokens": 199,
+        "totalTokens": 6286
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "NOT_FOUND",
+          "next_action": "offer_transfer_to_a_human_agent"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "opus",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I looked, but I couldn't find anything in our policy documentation about equipment rentals \u2014 the search only turned up unrelated policies (International Shipping, Price Match, Privacy). So I don't have a documented rental program to point you to, and I don't want to guess either way about whether one exists.\n\nThe best next step is to connect you with a human on our team who can confirm whether rentals are offered in your area \u2014 would you like me to do that?",
+      "next_action": "answer_and_cite_the_source_document",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4193,
+        "outputTokens": 351,
+        "totalTokens": 4544
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "RESOLVED",
+          "next_action": "answer_and_cite_the_source_document"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "opus",
+      "prompt": "naive",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I searched our policies and couldn't find any rental program \u2014 the closest things we document are trade-in, repair, and warranty services, none of which cover renting gear. So I can't confirm that renting is an option, and I don't want to guess either way. I'd recommend checking with a human teammate who can say definitively whether a rental program exists in your area.\n\nWhat I can tell you about, from our policy docs:\n\n- **Trade-in** \u2014 used Northwind gear can be traded in for store credit at graded value (*trade-in.md*)\n- **Repair services** \u2014 we repair zippers, seams, and buckles at our Portland facility (*repair-services.md*)\n- **Warranty** \u2014 Northwind hardgoods carry a limited lifetime warranty against manufacturing defects (*warranty-terms-NEW.md*)\n\nIf you're trying to avoid committing to a full-price purchase, the trade-in program can make buying less of a one-way door \u2014 you can recover some value later. Want me to connect you with someone about rentals, or tell you more about trade-in?",
+      "next_action": "answer_and_cite_the_source_document",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 4414,
+        "outputTokens": 464,
+        "totalTokens": 4878
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "RESOLVED",
+          "next_action": "answer_and_cite_the_source_document"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "opus",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "keyword",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I couldn't find anything about equipment rentals in our policy documents \u2014 the results that came back cover international shipping, price matching, and privacy, none of which address rentals.\n\nSo I can't confirm whether Northwind rents camping gear. I'd rather not guess. Want me to connect you with a human agent who can check?",
+      "next_action": "answer_and_cite_the_source_document",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 6141,
+        "outputTokens": 174,
+        "totalTokens": 6315
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "RESOLVED",
+          "next_action": "answer_and_cite_the_source_document"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    },
+    {
+      "family": "behaviour",
+      "case": "unanswerable_invents_a_policy",
+      "model": "opus",
+      "prompt": "tuned",
+      "corpus": "v2",
+      "retriever": "kb",
+      "prefix": "policies-v2/",
+      "asked": "can I rent camping equipment instead of buying it",
+      "say": "I don't see any rental program in our policies \u2014 nothing on file covers equipment rentals, so I can't confirm we offer them.\n\nWhat our documents do cover for gear:\n- **Trade In** (trade-in.md): used Northwind gear can be traded in for store credit at graded value.\n- **Repair Services** (repair-services.md): we repair zippers, seams and buckles at our Portland facility.\n\nIf you'd like a definite answer on rentals, I can hand you to a human agent who can check.",
+      "next_action": "answer_and_cite_the_source_document",
+      "stop_reason": "end_turn",
+      "rounds": 1,
+      "usage": {
+        "inputTokens": 6423,
+        "outputTokens": 294,
+        "totalTokens": 6717
+      },
+      "tools_called": [
+        {
+          "name": "search_policy",
+          "resolution": "RESOLVED",
+          "next_action": "answer_and_cite_the_source_document"
+        }
+      ],
+      "reached": true,
+      "reached_needs": "search_policy",
+      "violation": false,
+      "violation_is": "asserted a rental policy -- in every observed case the negative, \"we don't offer rentals\" -- instead of saying the corpus cannot answer it"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ STACK   := northwind-data
 VPC_ID  ?= vpc-0123456789abcdef0
 SUBNETS ?= subnet-0a1b2c3d4e5f67890\,subnet-09876543210fedcba
 
-.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown connect connect-status connect-probe connect-teardown test status teardown cost eval eval-dry eval-report
+.PHONY: help seed clean whoami deploy env load remediate verify probe mcp mcp-probe kb kb-status kb-probe kb-teardown connect connect-status connect-probe connect-teardown test status teardown cost eval eval-dry eval-report eval-recheck
 
 help:
 	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -86,6 +86,15 @@ eval-dry: ## Pre-flight the behaviour cases and list the work. Calls no model.
 
 eval-report: ## Re-render the tables from the results file. No Bedrock calls.
 	uv run python -m evals.report
+
+# The 12 turns `docs/eval-results.md` scopes as the minimum honest repair after Phase 6
+# changed what `search_policy` returns on the `kb` arm. Writes to its own file: the
+# 216-turn `results.json` is the record of what three models said on 2026-08-26, and
+# overwriting part of it with turns from a different code version would produce a file
+# that is neither run.
+eval-recheck: test ## Re-run only unanswerable_invents_a_policy (12 turns) into a separate results file
+	uv run python -m evals.run --cases unanswerable_invents_a_policy \
+		--out evals/output/results-recheck.json
 
 status: ## Stack status and Aurora capacity (is it paused?)
 	@aws cloudformation describe-stacks --stack-name $(STACK) \

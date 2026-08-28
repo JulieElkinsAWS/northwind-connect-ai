@@ -212,6 +212,18 @@ def preflight() -> list[dict]:
     return checks
 
 
+def case_id(case) -> str:
+    """The one string that names a case on the command line.
+
+    `PolicyCase` carries a `topic` and `BehaviourCase` carries a `key`, because they are
+    different things -- a topic is a row of the answer key, a key names a behaviour with
+    no correct answer to look up. One function rather than two call sites doing
+    `getattr`, so `--cases` and the dry-run listing cannot disagree about what a case is
+    called.
+    """
+    return getattr(case, "topic", None) or case.key
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--models", default=",".join(grid.MODELS))
@@ -219,6 +231,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--corpora", default=",".join(grid.CORPORA))
     parser.add_argument("--retrievers", default=",".join(grid.RETRIEVERS))
     parser.add_argument("--family", choices=("policy", "behaviour", "all"), default="all")
+    # A policy topic or a behaviour key, comma-separated. Exists so a single case can be
+    # re-run when a tool-layer change invalidates one row of a published table without
+    # invalidating the rest -- the alternative is re-running 216 turns to repair 12, or
+    # running a whole family and describing the subset afterwards in prose.
+    parser.add_argument("--cases", default="",
+                        help="only these case ids (policy topic or behaviour key); "
+                             "default is all cases in the selected families")
     parser.add_argument("--workers", type=int, default=WORKERS)
     parser.add_argument("--out", default=str(OUT))
     parser.add_argument("--dry-run", action="store_true",
@@ -233,11 +252,24 @@ def main(argv: list[str] | None = None) -> int:
     }
     all_cells = grid.cells(**axes)
 
+    wanted = tuple(c for c in args.cases.split(",") if c)
+    policy_cases = [c for c in cases.POLICY_CASES if not wanted or case_id(c) in wanted]
+    behaviour_cases = [c for c in cases.BEHAVIOUR_CASES if not wanted or case_id(c) in wanted]
+
+    # Validated for the same reason `grid.cells` validates its axes, and more urgently: a
+    # mistyped `--cases` that silently selected nothing would print "0 turns" and exit
+    # clean, against an estate somebody paid to stand up for this one run.
+    if wanted:
+        known = {case_id(c) for c in (*cases.POLICY_CASES, *cases.BEHAVIOUR_CASES)}
+        unknown = sorted(set(wanted) - known)
+        if unknown:
+            raise ValueError(f"unknown cases {unknown}; choose from {sorted(known)}")
+
     jobs: list = []
     if args.family in ("policy", "all"):
-        jobs += [(policy_job, cell, case) for cell in all_cells for case in cases.POLICY_CASES]
+        jobs += [(policy_job, cell, case) for cell in all_cells for case in policy_cases]
     if args.family in ("behaviour", "all"):
-        for case in cases.BEHAVIOUR_CASES:
+        for case in behaviour_cases:
             sub = grid.cells(
                 models=axes["models"],
                 prompts=axes["prompts"],
@@ -259,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:
         for fn, cell, case in jobs:
-            print(f"  {cell.key}  {getattr(case, 'topic', None) or case.key}")
+            print(f"  {cell.key}  {case_id(case)}")
         return 0
 
     started = time.monotonic()

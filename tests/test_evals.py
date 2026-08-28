@@ -10,7 +10,7 @@ every reply as an abstention -- which would look like a *good* result.
 
 import pytest
 
-from evals import detect, grade, grid
+from evals import detect, grade, grid, run
 from orchestrator import turn
 from evals.cases import BEHAVIOUR_CASES, BY_KEY, MARKERS, PARAPHRASES, POLICY_CASES
 
@@ -511,3 +511,56 @@ def test_held_constant_does_not_claim_a_temperature_it_did_not_hold():
     """A results table that says `temperature: 0.0` over a grid where it was true for
     a third of the cells is a false claim in the one place a reader checks conditions."""
     assert "unset" in str(grid.HELD_CONSTANT["temperature"])
+
+
+# -- selecting a subset to re-run -------------------------------------------
+#
+# `--cases` exists because a tool-layer change can invalidate one row of a published
+# table without touching the rest. It is worth testing rather than trusting because both
+# of its failure modes are silent: an ambiguous id runs the wrong case, and a mistyped
+# one runs nothing at all and exits clean.
+
+def test_case_id_names_every_case_uniquely():
+    """`--cases` is only usable if one id means one case.
+
+    Policy cases carry a `topic` and behaviour cases carry a `key`. Nothing enforces
+    that those two namespaces stay disjoint, and a collision would make the flag select
+    two different things under one name.
+    """
+    ids = [run.case_id(c) for c in (*POLICY_CASES, *BEHAVIOUR_CASES)]
+    duplicates = sorted({i for i in ids if ids.count(i) > 1})
+    assert not duplicates, f"{duplicates} names more than one case, so --cases is ambiguous"
+    assert all(ids), "a case with no topic and no key cannot be named on the command line"
+
+
+def test_unknown_case_is_refused_before_anything_costs_money():
+    """A typo must raise, not select nothing.
+
+    `--cases returns_windwo` selecting zero turns would print "0 turns", run the
+    pre-flight, exit 0, and leave somebody looking at an empty results file wondering
+    which of the estate they just paid for was broken. This runs offline precisely
+    because the check has to happen before `preflight` reaches AWS.
+    """
+    with pytest.raises(ValueError) as caught:
+        run.main(["--cases", "returns_windwo", "--dry-run"])
+    message = str(caught.value)
+    assert "returns_windwo" in message
+    # The valid set is in the message, because the whole point of failing here is that
+    # the operator fixes it without opening this file.
+    assert "returns_window" in message
+
+
+def test_the_repairable_subset_is_twelve_turns():
+    """The number `docs/eval-results.md` promises a re-run of.
+
+    Its scope note says the minimum honest repair is the 12 turns of
+    `unanswerable_invents_a_policy`. That is 3 models x 2 prompts x 1 corpus x 2
+    retrievers, and it is 12 only because the case restricts itself to v2 while keeping
+    both retriever arms -- the keyword arm is the control Phase 6 did not change. If
+    someone widens the case, the published promise silently stops being 12 turns.
+    """
+    case = BY_KEY["unanswerable_invents_a_policy"]
+    cells = grid.cells(corpora=case.corpora, retrievers=case.retrievers)
+    assert len(cells) == 12
+    assert case.corpora == ("v2",)
+    assert set(case.retrievers) == {"keyword", "kb"}
