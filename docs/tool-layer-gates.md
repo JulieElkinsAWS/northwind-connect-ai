@@ -45,13 +45,25 @@ The scores match to six decimal places at both ends of the list, in the opposite
 
 A second line of evidence, from `evals/output/kb_calibration.json` and needing no database
 at all: compare HYBRID's top 5 against SEMANTIC's top 5 for the same question, across all 30
-query × arm cells. **They share 2 of 150 slots.** Two rankings over the same 38 documents
-cannot be that disjoint by accident — under independence you would expect roughly 5 × 5/38 ≈
-0.66 shared slots per cell, about 20 overall. Observing 2 is well *below* chance, which is
-the signature of anti-alignment rather than of two unrelated orderings. And HYBRID is RRF
-computed over the semantic ranking among others, so a document at semantic rank 1
-contributes the largest term available, 1/61; a genuine top semantic match cannot be
+query × arm cells. **They share 2 of 150 slots.**
+
+The reason that is damning is not the disjointness, it is the *direction* of the deficit.
+Two unrelated rankings over the same corpus overlap **more** than this, not less: with 5
+slots drawn from N documents, independence predicts 5 × 5/N shared slots per cell — 0.42 on
+v1 (60 documents) and 0.66 on v2 (38), so **16.1 expected across the 30 cells against 2
+observed**. Simulating that unrelated-heads null 200,000 times, no trial came in at or below
+2 (p < 5×10⁻⁶). Only anti-aligned orderings overlap *less* than chance, which is precisely
+what closes the escape route a bare disjointness argument leaves open — that HYBRID's
+keyword half simply dominates enough to make the two heads unrelated. Unrelated is not what
+this is. The vivid detail is that v2, the smaller corpus where random collisions are
+likelier, contributed **none** of the two.
+
+And HYBRID is RRF computed over the semantic ranking among others, so a document at semantic
+rank 1 contributes the largest term available, 1/61; a genuine top semantic match cannot be
 systematically absent from the fused head. Reversal explains it. Nothing else does.
+
+The overlap table, the null simulation and the corpus-size correction are the other
+session's work, recorded alongside its own measurements in `kb_calibration.json`.
 
 Two readings therefore have to change:
 
