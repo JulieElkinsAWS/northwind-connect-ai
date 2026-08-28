@@ -163,6 +163,21 @@ and 216 Bedrock turns. `make teardown`, `make kb-teardown` and `make connect-tea
 exist for a reason — run them when you're done. Region is set in the `Makefile`
 (`AWS_REGION ?= us-west-2`) and deliberately never in `~/.aws/config`.
 
+Two things about winding it down that are easy to get wrong:
+
+- **Run `make kb-teardown` *before* `make teardown`.** The pgvector tables live inside
+  the Aurora cluster, so deleting the stack first orphans both knowledge bases with no
+  vector store left to clean up.
+- **`make connect-teardown` deliberately leaves the Connect instance standing** — it says
+  so — and the instance is what holds any claimed phone number. A claimed number bills
+  monthly whether anyone calls it or not, so check `aws connect list-phone-numbers-v2`
+  and release what you find before deleting the instance.
+
+**Do not trust `make cost` immediately after a run.** Cost Explorer settles 24–48 hours
+behind, so the table right after `make eval` shows a fraction of what the grid actually
+cost, and it is account-wide rather than project-scoped. A small number there means "ask
+again in two days", not "that was cheap".
+
 `.env`, `.env.kb` and `.env.connect` are generated from stack outputs and are gitignored:
 every value in them names a resource in one specific account, so a committed copy is a
 file that is wrong for everybody except the person who generated it.
@@ -193,18 +208,31 @@ this repository describes a real person. The tooling that scans for PII reports 
 *pattern and the count*, never the matched value.
 
 **Known gaps, carried openly.** No tests yet for `kb/`, `connect/instance.py` or the
-retriever; `make cost`'s JMESPath is broken; the eval's n=8 per cell is underpowered for
-the model axis; and two of the eight graded topics report their wrong-answer rate as a
-lower bound because the grader forgives hedged wrong answers. Phase 4c (A2A) is not
-built yet.
+retriever; the eval's n=8 per cell is underpowered for the model axis; and two of the
+eight graded topics report their wrong-answer rate as a lower bound because the grader
+forgives hedged wrong answers. Phase 4c (A2A) is not built yet.
 
 ---
 
 ## Status
 
-Phases 1 through 5 complete. Next: a confidence floor in `search_policy` so the
-knowledge base can report `NOT_FOUND`, moving the effective-date gate off the
-model-supplied question, then A2A.
+Phases 1 through 5 complete. **The AWS estate has been torn down** — this was built to
+be built and understood, not to be operated, and leaving an Aurora cluster and two
+knowledge bases running to prove they once existed is not a good reason to pay for them.
+
+So nothing here is live. What survives is the part that was worth keeping: the code, the
+nine write-ups, and `evals/output/results.json` — the verbatim replies from 216 turns
+against three real models on 2026-08-26. Every number in
+[`docs/eval-results.md`](docs/eval-results.md) is reproducible from that file with
+`make eval-report`, which calls no AWS API. Standing it back up is `make deploy` through
+`make kb`; the seed data is deterministic, so you get the same broken estate I did.
+
+Left undone, and honestly rather than quietly: a confidence floor in `search_policy` so
+the knowledge base can report `NOT_FOUND`, moving the effective-date gate off the
+model-supplied question, and Phase 4c (A2A). The first two are diagnosed in the Open
+items of the Phase 5 write-up, which is a better artifact than a rushed fix would have
+been — the floor needs a retrieval-score distribution to pick a threshold against, and
+picking one by guesswork would have been a change I could not defend.
 
 ---
 

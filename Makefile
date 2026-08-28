@@ -94,11 +94,23 @@ status: ## Stack status and Aurora capacity (is it paused?)
 	  --query 'DBClusters[0].{Status:Status,Min:ServerlessV2ScalingConfiguration.MinCapacity,Max:ServerlessV2ScalingConfiguration.MaxCapacity,Capacity:Capacity}' \
 	  --output table 2>/dev/null || true
 
-cost: ## Month-to-date spend for this account
+# Read this number with two caveats, both of which cost me an hour of false comfort.
+#
+# It LAGS. Cost Explorer settles 24-48h behind, so a grid you ran this morning shows up
+# as pennies of Bedrock and an Aurora cluster you created yesterday may show up as
+# nothing at all. Right after `make eval` this table understates the run by most of its
+# eventual cost. Do not read a small number here as "that was cheap" -- read it as
+# "ask again in two days".
+#
+# It is ACCOUNT-WIDE, not project-wide. Anything else living in the same account is in
+# here too, so GuardDuty, CloudTrail and Glacier lines are not this project's doing.
+#
+# `date -v` is BSD/macOS. On Linux use `date -d "$(date +%Y-%m-01)"` instead.
+cost: ## Month-to-date spend for this account. Lags 24-48h -- see the comment above.
 	@aws ce get-cost-and-usage --time-period Start=$$(date -v1d +%Y-%m-%d),End=$$(date -v+1d +%Y-%m-%d) \
 	  --granularity MONTHLY --metrics UnblendedCost \
 	  --group-by Type=DIMENSION,Key=SERVICE \
-	  --query 'ResultsByTime[0].Groups[?Total.UnblendedCost.Amount!=`0`].{Service:Keys[0],USD:Total.UnblendedCost.Amount}' \
+	  --query 'reverse(sort_by(ResultsByTime[0].Groups[?to_number(Metrics.UnblendedCost.Amount) > `0`], &to_number(Metrics.UnblendedCost.Amount)))[].{Service:Keys[0],USD:Metrics.UnblendedCost.Amount}' \
 	  --output table 2>/dev/null || echo "Cost Explorer not enabled or no data yet"
 
 teardown: ## Delete all AWS resources. S3 must be emptied first.
