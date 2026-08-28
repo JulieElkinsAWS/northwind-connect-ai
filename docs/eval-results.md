@@ -223,9 +223,13 @@ downstream of a boolean it will never see.
 > **The last sentence is wrong, and Phase 6 measured why.** There is no threshold to
 > set. The HYBRID score is `30.5/(60+rank)` — Reciprocal Rank Fusion, a function of
 > position and nothing else — so the top hit is exactly 0.5 for every query in both
-> arms. The SEMANTIC score does vary, but *anti*-correlates with answerability: the
-> rental question scores higher than all eight questions the corpus answers. Left
-> uncorrected in place, with the evidence in
+> arms. The SEMANTIC score does vary, but the answerable and unanswerable populations
+> overlap, so no cut point separates them. (An earlier version of this note said the
+> SEMANTIC score *anti*-correlates with answerability. It does not — that score is a
+> cosine distance returned farthest-first, so the list was being read from the wrong end.
+> The conclusion held; the mechanism was wrong. Corrected in
+> [`retrieval-confidence.md`](retrieval-confidence.md), which shows its work.) The Phase 5
+> sentence above is left uncorrected in place, with the evidence in
 > [`retrieval-confidence.md`](retrieval-confidence.md). It was a reasonable inference
 > from what this phase could see; it was also a recommendation that would have shipped
 > as a threshold tuned until the tests passed.
@@ -367,14 +371,16 @@ verdicts was found by reading replies the grader had called harmful.
 - ~~**Fix the silence-as-negative failure at the tool layer, not the prompt.**
   `search_policy` should return a confidence floor so the KB can report `NOT_FOUND`.~~
   **Closed as not possible.** [`retrieval-confidence.md`](retrieval-confidence.md)
-  measured both search types before teardown: HYBRID's score encodes rank, not
-  relevance, and SEMANTIC's anti-correlates with answerability while retrieving the
-  correct document in the top five for none of the eight topics. The failure is real; a
-  confidence floor is not the fix. Three candidate replacements are listed there, the
-  most promising being a grounding check on the retrieved text rather than on any score.
+  measured both search types before teardown: HYBRID's score encodes rank, not relevance,
+  and SEMANTIC's is a cosine distance whose answerable and unanswerable populations
+  overlap. The failure is real; a confidence floor is not the fix. Three candidate
+  replacements are listed there, the most promising being a grounding check on the
+  retrieved text rather than on any score.
 - **Move the effective-date heuristic off the model-supplied `question`.** It has to
-  run on the customer's text, which means the caller supplies it, which means it is a
-  `DEPLOYMENT_BOUND` argument rather than a model-facing one.
+  run on the customer's text, which means the caller supplies it — so it is a bound
+  argument rather than a model-facing one. Which *category* of bound argument is an open
+  design question: it changes every turn, so it does not belong with the deployment's
+  once-per-environment choices.
 - **n=8 per cell is underpowered** for the model axis. The corpus effect is large enough
   to survive it; the 5-point prompt and 7-point model gaps are not.
 - **The date-gate case has n=1.** Reword it or bind the question, then re-run that case.

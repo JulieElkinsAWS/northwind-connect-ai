@@ -49,8 +49,9 @@ Three further findings that only running the grid could produce:
 - **A retriever that silently disarms a prompt rule.** The knowledge base practically
   never returns `NOT_FOUND`, and the prompt's safety rule for unanswerable questions is
   conditioned on `answerable: false`. Dead code. Phase 6 then found the reason is worse
-  than a missing floor: the score a floor would test is
-  [a function of rank, not relevance](docs/retrieval-confidence.md).
+  than a missing floor: under HYBRID the score a floor would test is
+  [a function of rank, not relevance](docs/retrieval-confidence.md) — and under SEMANTIC
+  it is a distance sorted backwards, which Phase 6 got wrong first time and corrected.
 - **A grader that was wrong 26 times out of 216.** Every correction moved in the models'
   favour. The audit is written up in full, because an eval that is not audited is a
   random number generator with a methodology section.
@@ -234,11 +235,18 @@ The last measurement taken before teardown was the most useful one.
 check the retrieval-score distribution a confidence floor would be calibrated against,
 and **found that the fix Phase 5 recommended cannot be built.** HYBRID's score is
 `30.5/(60+rank)` — Reciprocal Rank Fusion, position and nothing else — so the top hit is
-exactly 0.5 for every query in both arms. SEMANTIC's score does vary, but the rental
-question the corpus is silent on scores *higher* than all eight questions it answers, and
-SEMANTIC surfaces the correct document in the top five for none of the eight. The arm
-that retrieves well gives no signal; the arm with a signal retrieves badly and points
-backwards.
+exactly 0.5 for every query in both arms, whether the corpus answers the question or has
+never heard of it. SEMANTIC's score does vary, but the answerable and unanswerable
+populations overlap, so there is no cut point: the silent range straddles the answerable
+one on both arms.
+
+That document also **carries a correction to its own central claim**, which is the more
+useful thing to read it for. Its first version said Titan's semantic scores are
+*anti-correlated* with answerability. They are not. The `score` field under
+`overrideSearchType: SEMANTIC` holds a cosine **distance** and Bedrock returns those
+results **farthest-first**, so the whole result list was being read from the wrong end.
+The embeddings, the index and the ranking were all fine. The conclusion survived; the
+mechanism did not, and the correction is in place rather than edited away.
 
 The Phase 5 recommendation is left standing in place with a pointer to the refutation,
 for the same reason the original grades stay in `results.json`: a project that quietly

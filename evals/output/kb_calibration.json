@@ -1705,5 +1705,16 @@
         }
       }
     }
+  },
+  "corrections": {
+    "date": "2026-08-28",
+    "applies_to": "findings.semantic_score_is_anticorrelated",
+    "status": "the finding above is WRONG and is preserved verbatim rather than rewritten",
+    "what_is_wrong": "SEMANTIC scores are not anti-correlated with answerability. The `score` field under overrideSearchType=SEMANTIC is a cosine DISTANCE, and Bedrock returns those results FARTHEST-FIRST. Higher means less similar and rank 1 is the worst match, so every SEMANTIC hit list in this file was read from the wrong end. The numbers are correct; the direction they were interpreted in was not.",
+    "consequence_for_this_file": "top_hits holds the 5 FARTHEST of 38 documents per query, not the 5 nearest, and top_score is the distance to the farthest document. This file therefore never recorded a nearest-neighbour distance. See evals/output/kb_calibration_pgvector.json for the near end, measured directly against pgvector.",
+    "evidence_internal_to_this_file": "HYBRID's top-5 and SEMANTIC's top-5 for the same question share 2 of 150 slots (1%) across all 30 query x arm cells. HYBRID is RRF over the semantic ranking, where rank 1 contributes the largest available term 1/61, so two rankings over the same input cannot be 99% disjoint. Opposite sort directions can. The overlap is below chance, which rules out the alternative that the keyword half merely dominates HYBRID and leaves the two heads unrelated: independent top-5s would collide at 5*5/N per cell, giving 6.25 expected on v1 (60 docs) and 9.87 on v2 (38 docs) -- 16.12 slots expected against 2 observed, with v2 scoring zero. 200,000 simulations of that null produced no trial at or below 2 (p < 5e-6). Unrelated rankings overlap MORE than this; only anti-aligned ones overlap less.",
+    "evidence_external": "Same query and embedding: the answer-key document returned at Bedrock rank 38 of 38 with score 0.600237, and is pgvector's nearest neighbour at distance 0.600237. price-match-policy-updated.md returned at Bedrock rank 1 with 1.002403 and is pgvector's farthest. A cosine similarity cannot exceed 1.0.",
+    "what_survives": "The conclusion that no confidence floor can be built, and findings.hybrid_score_is_rank_only, which is untouched and was independently reproduced out to rank 12 at exact float equality. The reason the SEMANTIC floor fails changes from inversion to overlap: the silent range straddles the answerable range on both arms.",
+    "also_retracted": "The inference that the keyword half of hybrid search does the retrieval work, and that this justifies the GIN index and Phase 5's 49%-vs-33%. It rested on SEMANTIC retrieving badly, which it does not. May still be true; this dataset cannot settle it."
   }
 }
