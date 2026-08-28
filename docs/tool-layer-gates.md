@@ -13,8 +13,9 @@ measurement gaps but production defects in the shipped path:
 
 Both are closed. Neither is closed the way it was written, and the first one could not be:
 the confidence floor is unbuildable, which `docs/retrieval-confidence.md` establishes and
-this document does not repeat. What follows is what replaced it, plus a correction to two
-of that document's conclusions, plus a third defect found on the way.
+this document does not repeat. What follows is the ground truth behind that conclusion — the
+units of the number a floor would have compared against, which took a second measurement
+system to pin down — then what replaced the floor, then a third defect found on the way.
 
 Raw data: `evals/output/kb_calibration.json` (Bedrock's Retrieve responses) and
 `evals/output/kb_calibration_pgvector.json` (the same questions scored against pgvector
@@ -23,12 +24,14 @@ live estate. It has since been torn down, so neither can be regenerated.
 
 ---
 
-## Correction: the SEMANTIC score is a distance, sorted farthest-first
+## The SEMANTIC score is a distance, sorted farthest-first
 
-`docs/retrieval-confidence.md` reports two things about `overrideSearchType: SEMANTIC` that
-are artifacts of reading Bedrock's `score` as a similarity. It is not one. It is a **cosine
+Bedrock's `score` under `overrideSearchType: SEMANTIC` is not a similarity. It is a **cosine
 distance**, and the result list is returned **farthest-first**, so rank 1 is the worst match
-in the retrieved set and the best match is last.
+in the retrieved set and the best match is last. This is worth establishing carefully,
+because reading it the way every other search API uses the word `score` inverts every
+conclusion drawn from it — which is what happened to the first pass of this analysis, and is
+what will happen to anyone who consumes the field without checking.
 
 Verified against pgvector on the same query with the same embedding, which is the only way
 to check a number whose units the API does not state:
@@ -38,29 +41,42 @@ to check a number whose units the API does not state:
 | `returns-policy-v2-FINAL-updated.md` (the answer-key document) | rank **38 of 38**, score 0.600237 | **nearest** of 38, distance **0.600237** |
 | `price-match-policy-updated.md` | rank **1**, score 1.002403 | **farthest** of 38, distance **1.002403** |
 
-The scores match to six decimal places at both ends of the list, in the opposite order. Two
-conclusions change:
+The scores match to six decimal places at both ends of the list, in the opposite order.
 
-- **"The SEMANTIC score is anti-correlated with answerability" is wrong.** The published
-  table ranks queries by their rank-1 score, which under distance semantics is the distance
-  to the *farthest* retrieved document — a statistic about the tail of the corpus rather than
-  about the match. Scored on the nearest neighbour instead, the rental question sits at
-  0.7762 and lands in the middle of the answerable set, not above it. The direction is
-  correct. It simply does not separate.
-- **"SEMANTIC does not surface the correct document in the top five for a single one of the
-  eight topics" is true as measured and misleading as read.** The top five are the five
-  *farthest* documents. The correct document is at the bottom of the list, where it belongs
-  under the sort Bedrock actually applied. Semantic retrieval is not broken here, and the
-  embeddings and the HNSW index are demonstrably fine — 0.600237 is the same number both
-  systems computed for the same pair.
+A second line of evidence, from `evals/output/kb_calibration.json` and needing no database
+at all: compare HYBRID's top 5 against SEMANTIC's top 5 for the same question, across all 30
+query × arm cells. **They share 2 of 150 slots.** Two rankings over the same 38 documents
+cannot be that disjoint by accident — under independence you would expect roughly 5 × 5/38 ≈
+0.66 shared slots per cell, about 20 overall. Observing 2 is well *below* chance, which is
+the signature of anti-alignment rather than of two unrelated orderings. And HYBRID is RRF
+computed over the semantic ranking among others, so a document at semantic rank 1
+contributes the largest term available, 1/61; a genuine top semantic match cannot be
+systematically absent from the fused head. Reversal explains it. Nothing else does.
 
-What survives unchanged is the finding that matters, Finding 1: the HYBRID `score` is
+Two readings therefore have to change:
+
+- **The SEMANTIC score is not anti-correlated with answerability.** Ranking queries by their
+  rank-1 score ranks them by the distance to the *farthest* retrieved document — a statistic
+  about the tail of the corpus rather than about the match, which is why the silent questions
+  cluster at the top of such a table. Scored on the nearest neighbour instead, the rental
+  question sits at 0.7762, mid-pack within the answerable set. The direction is correct. It
+  simply does not separate.
+- **"SEMANTIC does not surface the correct document in the top five" is true as measured and
+  misleading as read.** The top five *are* the five farthest documents; the correct document
+  is at the bottom, where the sort Bedrock applied puts it. Semantic retrieval is not broken
+  here, and the embeddings and the HNSW index are demonstrably fine — 0.600237 is the same
+  number both systems computed for the same pair. Which also means this data cannot support
+  any claim about how much of hybrid's retrieval quality comes from the keyword half, in
+  either direction: it never recorded semantic's real top matches.
+
+What needed no correction, and got stronger, is the HYBRID finding: `score` is
 `30.5/(60+rank)`, normalised Reciprocal Rank Fusion, identical for a real question and for
-`qwertyuiop zxcvbnm flibbertigibbet`. I reproduced that independently before seeing the
-other measurement. Also unchanged is the mechanistic story, which the corrected reading
-actually supports: the rental question's nearest neighbours are `pro-deal.md` and
-`trade-in.md`, both about alternative ways to acquire gear, and it is genuinely close to
-them. Proximity is not answerability.
+`qwertyuiop zxcvbnm flibbertigibbet`. Independently reproduced twice, and the score lists in
+`kb_calibration_pgvector.json` extend the exact-float match out to rank 12. Also unchanged is
+the mechanistic story, which the corrected reading actually supports: the rental question's
+nearest neighbours are `pro-deal.md` and `trade-in.md`, both about alternative ways to
+acquire gear, and it is genuinely close to them. Proximity is not answerability — and the
+failure is insufficient dynamic range in a semantically dense corpus, not inversion.
 
 Two things worth reporting upstream fall out of this. Returning a distance in a field named
 `score`, sorted so that higher is first, is at best a documentation defect — every consumer
