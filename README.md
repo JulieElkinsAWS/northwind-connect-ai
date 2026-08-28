@@ -62,12 +62,15 @@ Three further findings that only running the grid could produce:
 seed/          Generates the broken "before" estate and a defect ledger (the answer key)
 infra/         CloudFormation: Aurora Postgres, two DynamoDB tables, S3
 load/          Loads seed data into live AWS, stripping answer-key fields on the way
+remediate/     Builds the clean v2 estate from the dirty one. Never writes to v1.
 agent_tools/   The tool layer: contracts, fail-closed paths, no bare nulls
 kb/            Two Bedrock Knowledge Bases on Aurora pgvector, one per corpus version
 mcp_server/    The same tools over MCP, with identity bound out of the schema
 orchestrator/  The shared turn loop the Connect Lambda and the eval both call
 connect/       Contact centre: instance, Lex bot, contact flow, three Lambdas
+lambdas/       The three handlers: chat_start, agent_turn, lex_transcribe
 evals/         The 24-cell grid, the marker-based grader, the report
+tools/         Probes — one per layer, each driving the real thing, not a mock
 tests/         236 unit tests, no AWS calls
 docs/          One write-up per phase — read these
 ```
