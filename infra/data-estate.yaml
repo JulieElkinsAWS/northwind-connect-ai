@@ -27,6 +27,18 @@ Parameters:
     Default: 3600
     MinValue: 300
     Description: Idle seconds before scaling to 0 ACU. 300 is the minimum.
+  AuroraMasterUsername:
+    Type: String
+    Default: northwind_admin
+    MinLength: 1
+    MaxLength: 63
+    AllowedPattern: "[a-zA-Z][a-zA-Z0-9_]*"
+    Description: >
+      Aurora master username. A parameter rather than a literal because this
+      template is public: a hardcoded name is the same known value in every
+      clone, and the habit transfers badly to a template that is not a lab.
+      No NoEcho -- a username is not a secret, and marking it one would imply
+      the password is in here too. It is not; see ManageMasterUserPassword.
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -305,7 +317,7 @@ Resources:
       EngineVersion: "16.14"
       EngineMode: provisioned
       DatabaseName: northwind
-      MasterUsername: northwind_admin
+      MasterUsername: !Ref AuroraMasterUsername
       # Password is generated and rotated in Secrets Manager; never in this file.
       ManageMasterUserPassword: true
       # Data API. Lets Lambda and the MCP server query without VPC attachment.

@@ -62,7 +62,8 @@ Three further findings that only running the grid could produce:
 
 ```
 seed/          Generates the broken "before" estate and a defect ledger (the answer key)
-infra/         CloudFormation: Aurora Postgres, two DynamoDB tables, S3
+infra/         CloudFormation: Aurora Postgres, six DynamoDB tables, S3.
+               COMPLIANCE.md triages the 17 cfn-guard findings.
 load/          Loads seed data into live AWS, stripping answer-key fields on the way
 remediate/     Builds the clean v2 estate from the dirty one. Never writes to v1.
 agent_tools/   The tool layer: contracts, fail-closed paths, no bare nulls
