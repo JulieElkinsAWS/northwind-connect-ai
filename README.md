@@ -1,4 +1,4 @@
-# Northwind Connect AI
+# Production AI Engineering Bridge Lab
 
 A working reference implementation of a customer-service AI agent on AWS — Amazon
 Connect in front, Amazon Bedrock behind, a fail-closed tool layer in between — built on
